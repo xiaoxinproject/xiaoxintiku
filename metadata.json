@@ -1,0 +1,6 @@
+{
+  "name": "小新AI题库",
+  "description": "导入 Word 文档自动提炼总结、智能生成互动题库与测验，纠正并编辑题目，支持多种 AI 模型引擎（Gemini、DeepSeek、通义千问等），导出 PDF 评测结果。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
