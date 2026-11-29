@@ -1,0 +1,871 @@
+package com.example.ui.screen
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.delay
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.QuizAttempt
+import com.example.data.QuizDocument
+import com.example.model.QuizQuestion
+import com.example.ocr.OcrEngineType
+import com.example.ocr.OcrProcessor
+import com.example.ocr.OcrSettings
+import com.example.util.AiApiClient
+import com.example.util.AiModelConfig
+import com.example.util.AiProvider
+import com.example.util.WebDavClient
+import com.example.util.QuizBackupHelper
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.*
+import com.example.ui.QuizViewModel
+
+@Composable
+fun DocumentDetailView(document: QuizDocument, viewModel: QuizViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val attempts by viewModel.attempts.collectAsStateWithLifecycle()
+    val docAttempts = remember(attempts, document.id) {
+        attempts.filter { it.documentId == document.id }
+    }
+    var detailTab by remember { mutableStateOf(0) } // 0 = 关键总结, 1 = 编辑题库, 2 = 测试历史
+    var showSourceTextDialog by remember { mutableStateOf(false) }
+
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        uri?.let {
+            try {
+                val outputStream = context.contentResolver.openOutputStream(it)
+                if (outputStream != null) {
+                    viewModel.exportQuizToPdf(document, docAttempts.firstOrNull(), outputStream)
+                    outputStream.close()
+                    Toast.makeText(context, "PDF 报告导出成功", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "无法创建输出流", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "PDF 导出失败: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        // Top row
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(document.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("源文档: ${document.fileName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { showSourceTextDialog = true },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.height(24.dp)
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = "查看原文", modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text("查看原文", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Tab selection for Summary vs. Edit Questions vs. History
+        TabRow(selectedTabIndex = detailTab) {
+            Tab(selected = detailTab == 0, onClick = { detailTab = 0 }) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("核心总结")
+                }
+            }
+            Tab(selected = detailTab == 1, onClick = { detailTab = 1 }) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("编辑题库")
+                }
+            }
+            Tab(selected = detailTab == 2, onClick = { detailTab = 2 }) {
+                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("评测历史 (${docAttempts.size})")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Content Area
+        Box(modifier = Modifier.weight(1f)) {
+            if (detailTab == 0) {
+                // Render summary
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape = RoundedCornerShape(8.dp))
+                            .padding(12.dp)
+                    ) {
+                        MarkdownRenderer(text = document.summary)
+                    }
+                }
+            } else if (detailTab == 1) {
+                // Render Question Bank Editor
+                QuestionBankEditorView(document = document, viewModel = viewModel)
+            } else {
+                // List of attempts
+                if (docAttempts.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("您还没有对该文档进行过评测测验", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+                        items(docAttempts) { att ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column {
+                                        val percent = (att.score.toFloat() / att.totalQuestions * 100).toInt()
+                                        Text("成绩：${att.score} / ${att.totalQuestions} ($percent%)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(att.completedAt))
+                                        Text("测试时间: $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                                    }
+                                    
+                                    val attemptPdfLauncher = rememberLauncherForActivityResult(
+                                        contract = ActivityResultContracts.CreateDocument("application/pdf")
+                                    ) { uri: Uri? ->
+                                        uri?.let {
+                                            try {
+                                                val outputStream = context.contentResolver.openOutputStream(it)
+                                                if (outputStream != null) {
+                                                    viewModel.exportQuizToPdf(document, att, outputStream)
+                                                    outputStream.close()
+                                                    Toast.makeText(context, "PDF 报告导出成功", Toast.LENGTH_SHORT).show()
+                                                }
+                                            } catch (e: Exception) {
+                                                Toast.makeText(context, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = {
+                                            attemptPdfLauncher.launch("学习报告_${document.title}_${att.score}分.pdf")
+                                        }) {
+                                            Icon(Icons.Default.PictureAsPdf, contentDescription = "导出该次 PDF 报告", tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                        IconButton(onClick = {
+                                            viewModel.deleteAttempt(att.id)
+                                            Toast.makeText(context, "已删除该次测验记录", Toast.LENGTH_SHORT).show()
+                                        }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "删除该次记录", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Document bottom action buttons
+        Row(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { pdfLauncher.launch("学习报告_${document.title}.pdf") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("导出原题 PDF", fontSize = 13.sp)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = { viewModel.startQuiz(document) },
+                modifier = Modifier.weight(1.2f)
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("开始刷题评测", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+    }
+
+    if (showSourceTextDialog) {
+        AlertDialog(
+            onDismissRequest = { showSourceTextDialog = false },
+            title = {
+                Text(
+                    text = "源文档提取文本内容",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                ) {
+                    Text(
+                        text = "以下是通过 AI 及解析器从源文件中提取的文本，本题库和总结即基于此内容生成：",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape = RoundedCornerShape(8.dp))
+                            .padding(12.dp)
+                    ) {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            item {
+                                Text(
+                                    text = document.extractedText.ifBlank { "【暂无提取的原文内容】" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showSourceTextDialog = false }) {
+                    Text("关闭")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun QuestionBankEditorView(
+    document: QuizDocument,
+    viewModel: QuizViewModel
+) {
+    val context = LocalContext.current
+    var questions by remember(document.questionsJson) {
+        mutableStateOf(viewModel.parseQuestions(document.questionsJson))
+    }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "共 ${questions.size} 道题目",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Button(
+                onClick = {
+                    val newQ = QuizQuestion(
+                        question = "请在此输入新问题的题干",
+                        options = listOf("选项A", "选项B", "选项C", "选项D"),
+                        correctOptionIndex = 0,
+                        explanation = "请在此输入题目答案的解析内容",
+                        type = "SINGLE_CHOICE"
+                    )
+                    val updated = questions + newQ
+                    questions = updated
+                    viewModel.updateDocumentQuestions(document, updated)
+                    editingIndex = updated.lastIndex // Directly enter editing mode for the newly added question
+                    Toast.makeText(context, "已添加新题目，请编辑并保存", Toast.LENGTH_SHORT).show()
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("新增题目", fontSize = 13.sp)
+            }
+        }
+
+        if (questions.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("暂无任何题目", color = MaterialTheme.colorScheme.outline)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(questions.size) { index ->
+                    val q = questions[index]
+                    QuestionEditCard(
+                        question = q,
+                        index = index,
+                        isEditing = editingIndex == index,
+                        onStartEdit = { editingIndex = index },
+                        onSave = { updatedQ ->
+                            val updatedList = questions.toMutableList()
+                            updatedList[index] = updatedQ
+                            questions = updatedList
+                            viewModel.updateDocumentQuestions(document, updatedList)
+                            editingIndex = null
+                            Toast.makeText(context, "题目 Q${index + 1} 已更新并保存", Toast.LENGTH_SHORT).show()
+                        },
+                        onCancel = {
+                            editingIndex = null
+                        },
+                        onDelete = {
+                            val updatedList = questions.toMutableList()
+                            updatedList.removeAt(index)
+                            questions = updatedList
+                            viewModel.updateDocumentQuestions(document, updatedList)
+                            editingIndex = null
+                            Toast.makeText(context, "已删除该题目", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuestionEditCard(
+    question: QuizQuestion,
+    index: Int,
+    isEditing: Boolean,
+    onStartEdit: () -> Unit,
+    onSave: (QuizQuestion) -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isEditing) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (isEditing) 2.dp else 1.dp,
+            color = if (isEditing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        if (!isEditing) {
+            // View Mode
+            Column(modifier = Modifier.padding(14.dp)) {
+                val typeLabel = when (question.type) {
+                    "MULTIPLE_CHOICE" -> "【多选题】"
+                    "FILL_IN_THE_BLANK" -> "【填空题】"
+                    "SHORT_ANSWER" -> "【问答题】"
+                    else -> "【单选题】"
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Q${index + 1}. $typeLabel ${question.question}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row {
+                        IconButton(onClick = onStartEdit, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Edit, contentDescription = "编辑", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (question.type == "SINGLE_CHOICE" || question.type == "MULTIPLE_CHOICE" || question.options.isNotEmpty()) {
+                    question.options.forEachIndexed { optIdx, option ->
+                        val prefix = when (optIdx) {
+                            0 -> "A. "
+                            1 -> "B. "
+                            2 -> "C. "
+                            3 -> "D. "
+                            else -> "${(optIdx + 65).toChar()}. "
+                        }
+                        val isCorrect = if (question.type == "MULTIPLE_CHOICE") {
+                            question.correctOptionIndices.contains(optIdx)
+                        } else {
+                            question.correctOptionIndex == optIdx
+                        }
+                        Text(
+                            text = "    $prefix$option",
+                            fontSize = 14.sp,
+                            color = if (isCorrect) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (isCorrect) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val correctText = when (question.type) {
+                    "MULTIPLE_CHOICE" -> "正确答案: " + question.correctOptionIndices.sorted().map { "${(it + 65).toChar()}" }.joinToString(",")
+                    "FILL_IN_THE_BLANK" -> "正确答案: " + question.correctAnswers.joinToString(" 或 ")
+                    "SHORT_ANSWER" -> "参考要点:\n" + question.correctAnswers.joinToString("\n") { "  • $it" }
+                    else -> "正确答案: " + if (question.correctOptionIndex in question.options.indices) "${(question.correctOptionIndex + 65).toChar()}" else "未设置"
+                }
+
+                Text(
+                    text = correctText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (question.type == "SHORT_ANSWER") MaterialTheme.colorScheme.primary else Color(0xFF2E7D32)
+                )
+
+                if (question.explanation.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "解析: ${question.explanation}",
+                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            // Edit Mode
+            var editedQuestion by remember { mutableStateOf(question.question) }
+            var editedType by remember { mutableStateOf(question.type) }
+            
+            // Options state (must support adding/removing/updating)
+            var editedOptions by remember { mutableStateOf(question.options.toMutableList()) }
+            var editedCorrectOptionIndex by remember { mutableStateOf(question.correctOptionIndex) }
+            var editedCorrectOptionIndices by remember { mutableStateOf(question.correctOptionIndices.toSet()) }
+            var editedCorrectAnswers by remember { mutableStateOf(question.correctAnswers.toMutableList()) }
+            var editedExplanation by remember { mutableStateOf(question.explanation) }
+
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "编辑 Q${index + 1}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Question Type selector
+                Text("题目类型", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val types = listOf(
+                        "SINGLE_CHOICE" to "单选",
+                        "MULTIPLE_CHOICE" to "多选",
+                        "FILL_IN_THE_BLANK" to "填空",
+                        "SHORT_ANSWER" to "简答"
+                    )
+                    types.forEach { (tValue, tLabel) ->
+                        val isSelected = editedType == tValue
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { editedType = tValue },
+                            label = { Text(tLabel, fontSize = 12.sp) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Question Text field
+                OutlinedTextField(
+                    value = editedQuestion,
+                    onValueChange = { editedQuestion = it },
+                    label = { Text("题目内容") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Conditionally render fields based on editedType
+                if (editedType == "SINGLE_CHOICE" || editedType == "MULTIPLE_CHOICE") {
+                    Text("选项与答案 (勾选代表正确答案)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    if (editedOptions.isEmpty()) {
+                        editedOptions = mutableListOf("选项1", "选项2")
+                    }
+
+                    editedOptions.forEachIndexed { optIdx, option ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                        ) {
+                            if (editedType == "SINGLE_CHOICE") {
+                                RadioButton(
+                                    selected = editedCorrectOptionIndex == optIdx,
+                                    onClick = { editedCorrectOptionIndex = optIdx }
+                                )
+                            } else {
+                                Checkbox(
+                                    checked = editedCorrectOptionIndices.contains(optIdx),
+                                    onCheckedChange = { checked ->
+                                        editedCorrectOptionIndices = if (checked) {
+                                            editedCorrectOptionIndices + optIdx
+                                        } else {
+                                            editedCorrectOptionIndices - optIdx
+                                        }
+                                    }
+                                )
+                            }
+
+                            val optLetter = when (optIdx) {
+                                0 -> "A"
+                                1 -> "B"
+                                2 -> "C"
+                                3 -> "D"
+                                else -> "${(optIdx + 65).toChar()}"
+                            }
+
+                            OutlinedTextField(
+                                value = option,
+                                onValueChange = { newVal ->
+                                    val updated = editedOptions.toMutableList()
+                                    updated[optIdx] = newVal
+                                    editedOptions = updated
+                                },
+                                label = { Text("选项 $optLetter") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                singleLine = true
+                            )
+
+                            IconButton(onClick = {
+                                if (editedOptions.size > 2) {
+                                    val updated = editedOptions.toMutableList()
+                                    updated.removeAt(optIdx)
+                                    editedOptions = updated
+                                    
+                                    // Adjust indices
+                                    if (editedType == "SINGLE_CHOICE") {
+                                        if (editedCorrectOptionIndex == optIdx) {
+                                            editedCorrectOptionIndex = 0
+                                        } else if (editedCorrectOptionIndex > optIdx) {
+                                            editedCorrectOptionIndex--
+                                        }
+                                    } else {
+                                        editedCorrectOptionIndices = editedCorrectOptionIndices
+                                            .filter { it != optIdx }
+                                            .map { if (it > optIdx) it - 1 else it }
+                                            .toSet()
+                                    }
+                                }
+                            }) {
+                                Icon(Icons.Default.Delete, contentDescription = "删除选项", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+
+                    TextButton(
+                        onClick = {
+                            val updated = editedOptions.toMutableList()
+                            val nextChar = when (updated.size) {
+                                0 -> "A"
+                                1 -> "B"
+                                2 -> "C"
+                                3 -> "D"
+                                else -> "${(updated.size + 65).toChar()}"
+                            }
+                            updated.add("新选项 $nextChar")
+                            editedOptions = updated
+                        },
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("添加选项")
+                    }
+                } else {
+                    // FILL_IN_THE_BLANK or SHORT_ANSWER
+                    val label = if (editedType == "FILL_IN_THE_BLANK") "参考正确答案" else "参考评分要点"
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    if (editedCorrectAnswers.isEmpty()) {
+                        editedCorrectAnswers = mutableListOf("")
+                    }
+
+                    editedCorrectAnswers.forEachIndexed { ansIdx, ans ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = ans,
+                                onValueChange = { newVal ->
+                                    val updated = editedCorrectAnswers.toMutableList()
+                                    updated[ansIdx] = newVal
+                                    editedCorrectAnswers = updated
+                                },
+                                label = { Text("参考点 ${ansIdx + 1}") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+
+                            IconButton(onClick = {
+                                if (editedCorrectAnswers.size > 1) {
+                                    val updated = editedCorrectAnswers.toMutableList()
+                                    updated.removeAt(ansIdx)
+                                    editedCorrectAnswers = updated
+                                }
+                            }) {
+                                Icon(Icons.Default.Delete, contentDescription = "删除参考答案", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+
+                    TextButton(
+                        onClick = {
+                            val updated = editedCorrectAnswers.toMutableList()
+                            updated.add("")
+                            editedCorrectAnswers = updated
+                        },
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("添加参考点")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Explanation field
+                OutlinedTextField(
+                    value = editedExplanation,
+                    onValueChange = { editedExplanation = it },
+                    label = { Text("答案解析") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Save / Cancel Actions row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onCancel) {
+                        Text("取消", color = MaterialTheme.colorScheme.outline)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val finalQuestion = QuizQuestion(
+                                question = editedQuestion.trim(),
+                                type = editedType,
+                                options = if (editedType == "SINGLE_CHOICE" || editedType == "MULTIPLE_CHOICE") editedOptions.map { it.trim() } else emptyList(),
+                                correctOptionIndex = if (editedType == "SINGLE_CHOICE") editedCorrectOptionIndex else -1,
+                                correctOptionIndices = if (editedType == "MULTIPLE_CHOICE") editedCorrectOptionIndices.toList().sorted() else emptyList(),
+                                correctAnswers = if (editedType == "FILL_IN_THE_BLANK" || editedType == "SHORT_ANSWER") editedCorrectAnswers.map { it.trim() }.filter { it.isNotEmpty() } else emptyList(),
+                                explanation = editedExplanation.trim()
+                            )
+                            onSave(finalQuestion)
+                        }
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("保存")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Simple Custom Markdown parsing text renderer for Compose
+@Composable
+fun MarkdownRenderer(text: String) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+    ) {
+        val lines = text.split("\n")
+        lines.forEach { line ->
+            val trimmedLine = line.trim()
+            if (trimmedLine.isEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+            } else if (trimmedLine.startsWith("###")) {
+                val header = trimmedLine.removePrefix("###").trim().replace("**", "").replace("*", "")
+                Text(
+                    text = "· $header",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                )
+            } else if (trimmedLine.startsWith("##")) {
+                val header = trimmedLine.removePrefix("##").trim().replace("**", "").replace("*", "")
+                Text(
+                    text = "■ $header",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
+                )
+            } else if (trimmedLine.startsWith("#")) {
+                val header = trimmedLine.removePrefix("#").trim().replace("**", "").replace("*", "")
+                Text(
+                    text = "★ $header",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
+                )
+            } else if (trimmedLine.startsWith("-") || trimmedLine.startsWith("*")) {
+                val body = trimmedLine.substring(1).trim()
+                Row(modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp)) {
+                    Text("•", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 6.dp))
+                    Text(
+                        text = parseBoldText(body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            } else {
+                Text(
+                    text = parseBoldText(trimmedLine),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+// Clean bold formatting extractor
+fun parseBoldText(text: String): String {
+    // Just a clean string replacement of ** to avoid styling overhead while remaining super scannable
+    return text.replace("**", "")
+}
