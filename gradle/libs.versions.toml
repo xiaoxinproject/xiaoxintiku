@@ -39,6 +39,8 @@ onnxruntimeAndroid = "1.21.1"
 # 必须用官方新编译版本：quickbirdstudios 的 4.5.3 是 2019 年产物，
 # 在新版 Android 上会因缺少 __lttf2 等符号而 dlopen 失败。
 opencvAndroid = "4.14.0"
+# Liquid Glass 背景模糊（API 31+ 真模糊，低版本自动降级）
+haze = "1.5.4"
 
 
 [libraries]
@@ -89,6 +91,9 @@ roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "robora
 mlkit-text-recognition-chinese = { group = "com.google.mlkit", name = "text-recognition-chinese", version.ref = "mlkitTextRecognitionChinese" }
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntimeAndroid" }
 opencv-android = { group = "org.opencv", name = "opencv", version.ref = "opencvAndroid" }
+
+# Liquid Glass 背景模糊
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 
 
 [plugins]

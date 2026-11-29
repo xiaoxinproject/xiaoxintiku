@@ -14,12 +14,12 @@ import com.example.data.QuizCodec
 import com.example.data.QuizDocument
 import com.example.data.QuizRepository
 import com.example.model.QuizQuestion
-import com.example.model.QuizResponse
 import com.example.ocr.OcrProcessor
 import com.example.ocr.OcrSettings
 import com.example.ocr.PdfPageRenderer
 import com.example.util.AiApiClient
-import com.example.util.AiProvider
+import com.example.util.AiProviderConfig
+import com.example.util.ProviderRepository
 import com.example.util.AiSettings
 import com.example.util.DocxParser
 import com.example.util.PdfParser
@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.InputStream
@@ -79,21 +80,17 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
     private val _activeSession = MutableStateFlow<ActiveQuizSession?>(null)
     val activeSession: StateFlow<ActiveQuizSession?> = _activeSession.asStateFlow()
 
-    // Model settings state
-    private val _provider = MutableStateFlow(AiProvider.GEMINI)
-    val provider: StateFlow<AiProvider> = _provider.asStateFlow()
+    // ===== 服务商配置状态 =====
+    private val _providers = MutableStateFlow<List<AiProviderConfig>>(emptyList())
+    val providers: StateFlow<List<AiProviderConfig>> = _providers.asStateFlow()
 
-    private val _modelName = MutableStateFlow("")
-    val modelName: StateFlow<String> = _modelName.asStateFlow()
+    private val _activeProviderId = MutableStateFlow("")
+    val activeProviderId: StateFlow<String> = _activeProviderId.asStateFlow()
 
-    private val _apiKey = MutableStateFlow("")
-    val apiKey: StateFlow<String> = _apiKey.asStateFlow()
-
-    private val _customUrl = MutableStateFlow("")
-    val customUrl: StateFlow<String> = _customUrl.asStateFlow()
-
-    private val _questionCount = MutableStateFlow(8)
-    val questionCount: StateFlow<Int> = _questionCount.asStateFlow()
+    /** 当前激活的服务商（未加载完成时为 null） */
+    val activeProvider: StateFlow<AiProviderConfig?> = combine(_providers, _activeProviderId) { list, id ->
+        list.firstOrNull { it.id == id } ?: list.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _masteredQuestions = MutableStateFlow<Set<String>>(emptySet())
     val masteredQuestions: StateFlow<Set<String>> = _masteredQuestions.asStateFlow()
@@ -143,38 +140,39 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
 
     fun loadSettings() {
         val context = getApplication<Application>()
-        val activeProvider = AiSettings.getProvider(context)
-        _provider.value = activeProvider
-        _modelName.value = AiSettings.getModelName(context, activeProvider)
-        _apiKey.value = AiSettings.getApiKey(context, activeProvider)
-        _customUrl.value = AiSettings.getCustomUrl(context, activeProvider)
-        _questionCount.value = AiSettings.getQuestionCount(context)
+        _providers.value = ProviderRepository.getAll(context)
+        _activeProviderId.value = ProviderRepository.getActiveId(context)
     }
 
-    fun updateQuestionCount(count: Int) {
+    /** 切换当前使用的服务商 */
+    fun setActiveProvider(id: String) {
         val context = getApplication<Application>()
-        AiSettings.setQuestionCount(context, count)
-        _questionCount.value = count
+        ProviderRepository.setActiveId(context, id)
+        _activeProviderId.value = id
     }
 
-    fun updateProvider(newProvider: AiProvider) {
+    /** 新增服务商并立即切换过去 */
+    fun addProvider(config: AiProviderConfig): AiProviderConfig {
         val context = getApplication<Application>()
-        AiSettings.setProvider(context, newProvider)
-        _provider.value = newProvider
-        _modelName.value = AiSettings.getModelName(context, newProvider)
-        _apiKey.value = AiSettings.getApiKey(context, newProvider)
-        _customUrl.value = AiSettings.getCustomUrl(context, newProvider)
-    }
-
-    fun saveModelConfig(newModelName: String, newApiKey: String, newUrl: String) {
-        val context = getApplication<Application>()
-        val activeProvider = _provider.value
-        AiSettings.setModelName(context, activeProvider, newModelName)
-        AiSettings.setApiKey(context, activeProvider, newApiKey)
-        if (activeProvider != AiProvider.GEMINI) {
-            AiSettings.setCustomUrl(context, activeProvider, newUrl)
-        }
+        val created = ProviderRepository.add(context, config)
         loadSettings()
+        setActiveProvider(created.id)
+        return created
+    }
+
+    /** 更新服务商配置（保存当前编辑内容） */
+    fun updateProvider(config: AiProviderConfig) {
+        val context = getApplication<Application>()
+        ProviderRepository.update(context, config)
+        loadSettings()
+    }
+
+    /** 删除服务商；内置的不允许删除 */
+    fun deleteProvider(id: String): Boolean {
+        val context = getApplication<Application>()
+        val ok = ProviderRepository.delete(context, id)
+        if (ok) loadSettings()
+        return ok
     }
 
     fun resetImportState() {

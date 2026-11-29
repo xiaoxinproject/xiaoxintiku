@@ -1,19 +1,9 @@
 package com.example.ui.screen
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import kotlinx.coroutines.delay
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -34,58 +23,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.QuizAttempt
 import com.example.data.QuizDocument
 import com.example.model.QuizQuestion
-import com.example.ocr.OcrEngineType
-import com.example.ocr.OcrProcessor
-import com.example.ocr.OcrSettings
-import com.example.util.AiApiClient
-import com.example.util.AiModelConfig
-import com.example.util.AiProvider
-import com.example.util.WebDavClient
-import com.example.util.QuizBackupHelper
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.components.EmptyState
+import com.example.ui.components.FloatingTabSpacer
+import com.example.ui.components.GlassCard
+import com.example.ui.components.PillButton
+import com.example.ui.components.PillButtonStyle
+import com.example.ui.components.SegmentedControl
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Spacing
 import com.example.ui.QuizViewModel
 
 @Composable
@@ -117,170 +79,246 @@ fun DocumentDetailView(document: QuizDocument, viewModel: QuizViewModel, onBack:
         }
     }
 
+    val listState = rememberLazyListState()
+    val detailTabs = listOf("总结", "题目", "记录")
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // Top row
+        // ===== 顶部：返回 + 标题 =====
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.pageHorizontal)
+                .padding(top = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(AppTheme.colors.fillSecondary)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
             }
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.sm))
             Column(modifier = Modifier.weight(1f)) {
-                Text(document.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("源文档: ${document.fileName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(
-                        onClick = { showSourceTextDialog = true },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.height(24.dp)
-                    ) {
-                        Icon(Icons.Default.Visibility, contentDescription = "查看原文", modifier = Modifier.size(12.dp))
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text("查看原文", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+                Text(
+                    text = document.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = document.fileName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppTheme.colors.secondaryLabel,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(AppTheme.colors.fillSecondary)
+                    .clickable { showSourceTextDialog = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Visibility,
+                    contentDescription = "查看原文",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(Spacing.md))
 
-        // Tab selection for Summary vs. Edit Questions vs. History
-        TabRow(selectedTabIndex = detailTab) {
-            Tab(selected = detailTab == 0, onClick = { detailTab = 0 }) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("核心总结")
-                }
-            }
-            Tab(selected = detailTab == 1, onClick = { detailTab = 1 }) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("编辑题库")
-                }
-            }
-            Tab(selected = detailTab == 2, onClick = { detailTab = 2 }) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("评测历史 (${docAttempts.size})")
-                }
-            }
-        }
+        // ===== 分段控件切换三个视图 =====
+        SegmentedControl(
+            options = detailTabs,
+            selected = detailTabs[detailTab],
+            onSelect = { detailTab = detailTabs.indexOf(it) },
+            label = { it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.pageHorizontal)
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(Spacing.sm))
 
-        // Content Area
+        // ===== 内容区 =====
         Box(modifier = Modifier.weight(1f)) {
-            if (detailTab == 0) {
-                // Render summary
-                Column(modifier = Modifier.fillMaxSize()) {
+            when (detailTab) {
+                0 -> {
+                    // 核心总结
+                    val summaryState = rememberLazyListState()
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = RoundedCornerShape(8.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape = RoundedCornerShape(8.dp))
-                            .padding(12.dp)
+                            .fillMaxSize()
+                            .padding(horizontal = Spacing.pageHorizontal)
                     ) {
                         MarkdownRenderer(text = document.summary)
                     }
                 }
-            } else if (detailTab == 1) {
-                // Render Question Bank Editor
-                QuestionBankEditorView(document = document, viewModel = viewModel)
-            } else {
-                // List of attempts
-                if (docAttempts.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("您还没有对该文档进行过评测测验", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
-                    }
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                        items(docAttempts) { att ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column {
-                                        val percent = (att.score.toFloat() / att.totalQuestions * 100).toInt()
-                                        Text("成绩：${att.score} / ${att.totalQuestions} ($percent%)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                                        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(att.completedAt))
-                                        Text("测试时间: $dateStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                                    }
-                                    
-                                    val attemptPdfLauncher = rememberLauncherForActivityResult(
-                                        contract = ActivityResultContracts.CreateDocument("application/pdf")
-                                    ) { uri: Uri? ->
-                                        uri?.let {
-                                            try {
-                                                val outputStream = context.contentResolver.openOutputStream(it)
-                                                if (outputStream != null) {
-                                                    viewModel.exportQuizToPdf(document, att, outputStream)
-                                                    outputStream.close()
-                                                    Toast.makeText(context, "PDF 报告导出成功", Toast.LENGTH_SHORT).show()
+                1 -> QuestionBankEditorView(document = document, viewModel = viewModel)
+                else -> {
+                    if (docAttempts.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            EmptyState(
+                                icon = Icons.Default.History,
+                                title = "还没有记录",
+                                description = "完成一次练习后，成绩会出现在这里",
+                                modifier = Modifier.padding(top = Spacing.lg)
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = Spacing.pageHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            items(docAttempts) { att ->
+                                val percent = if (att.totalQuestions > 0)
+                                    (att.score.toFloat() / att.totalQuestions * 100).toInt() else 0
+                                val scoreColor = when {
+                                    percent >= 80 -> AppTheme.colors.success
+                                    percent >= 60 -> AppTheme.colors.warning
+                                    else -> AppTheme.colors.danger
+                                }
+                                GlassCard(contentPadding = Spacing.md) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        // 左侧圆形分数
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(RoundedCornerShape(Radius.pill))
+                                                .background(scoreColor.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$percent",
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                color = scoreColor,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Spacer(Modifier.width(Spacing.sm))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${att.score} / ${att.totalQuestions} 分",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = SimpleDateFormat(
+                                                    "yyyy-MM-dd HH:mm", Locale.getDefault()
+                                                ).format(Date(att.completedAt)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AppTheme.colors.secondaryLabel
+                                            )
+                                        }
+
+                                        val recordPdfLauncher = rememberLauncherForActivityResult(
+                                            contract = ActivityResultContracts.CreateDocument("application/pdf")
+                                        ) { uri: Uri? ->
+                                            uri?.let {
+                                                try {
+                                                    val outputStream = context.contentResolver.openOutputStream(it)
+                                                    if (outputStream != null) {
+                                                        viewModel.exportQuizToPdf(document, att, outputStream)
+                                                        outputStream.close()
+                                                        Toast.makeText(context, "PDF 报告导出成功", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                } catch (e: Exception) {
+                                                    Toast.makeText(context, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
                                                 }
-                                            } catch (e: Exception) {
-                                                Toast.makeText(context, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
                                             }
                                         }
-                                    }
 
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = {
-                                            attemptPdfLauncher.launch("学习报告_${document.title}_${att.score}分.pdf")
-                                        }) {
-                                            Icon(Icons.Default.PictureAsPdf, contentDescription = "导出该次 PDF 报告", tint = MaterialTheme.colorScheme.primary)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(Radius.pill))
+                                                .clickable {
+                                                    recordPdfLauncher.launch("学习报告_${document.title}_${att.score}分.pdf")
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.PictureAsPdf,
+                                                contentDescription = "导出 PDF",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
-                                        IconButton(onClick = {
-                                            viewModel.deleteAttempt(att.id)
-                                            Toast.makeText(context, "已删除该次测验记录", Toast.LENGTH_SHORT).show()
-                                        }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "删除该次记录", tint = MaterialTheme.colorScheme.error)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(Radius.pill))
+                                                .clickable {
+                                                    viewModel.deleteAttempt(att.id)
+                                                    Toast.makeText(context, "已删除该次测验记录", Toast.LENGTH_SHORT).show()
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = "删除记录",
+                                                tint = AppTheme.colors.danger,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
                                 }
                             }
+                            item { FloatingTabSpacer() }
                         }
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Document bottom action buttons
-        Row(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+        // ===== 底部主操作 =====
+        // 注意：悬浮 tab 栏不在布局流内，会盖住内容层底部约 108dp，
+        // 所以这里必须留出与 tab 栏等高的底部内边距，否则按钮会被遮挡。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.pageHorizontal)
+                .padding(top = Spacing.sm, bottom = Spacing.floatingTabClearance),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            PillButton(
+                text = "导出 PDF",
+                icon = Icons.Default.PictureAsPdf,
+                style = PillButtonStyle.Neutral,
                 onClick = { pdfLauncher.launch("学习报告_${document.title}.pdf") },
                 modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("导出原题 PDF", fontSize = 13.sp)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
+            )
+            PillButton(
+                text = "开始练习",
+                icon = Icons.Default.PlayArrow,
+                style = PillButtonStyle.Primary,
                 onClick = { viewModel.startQuiz(document) },
                 modifier = Modifier.weight(1.2f)
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("开始刷题评测", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
+            )
         }
     }
 

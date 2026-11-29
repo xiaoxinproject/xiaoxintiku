@@ -1,0 +1,59 @@
+package com.example.ui.screen
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import com.example.ui.QuizViewModel
+import com.example.ui.components.LargeTitleScaffold
+import com.example.ui.components.SegmentedControl
+import com.example.ui.theme.Spacing
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+/** 「学习」页的两个分段 */
+private enum class StudySegment(val label: String) {
+    STATS("学习统计"),
+    HISTORY("评测历史")
+}
+
+/**
+ * 「学习」聚合页。
+ *
+ * 把原来的「统计」与「历史」两个 tab 合并为一个页面，用 iOS 分段控件切换。
+ * 这样底部胶囊只需容纳 5 个入口，每个都有足够宽度。
+ */
+@Composable
+fun StudyScreen(viewModel: QuizViewModel) {
+    var segment by remember { mutableStateOf(StudySegment.STATS) }
+
+    LargeTitleScaffold(
+        title = "学习",
+        subtitle = "统计你的练习表现与历史记录"
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            SegmentedControl(
+                options = StudySegment.entries,
+                selected = segment,
+                onSelect = { segment = it },
+                label = { it.label },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.pageHorizontal)
+                    .padding(bottom = Spacing.sm)
+            )
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (segment) {
+                    StudySegment.STATS -> StatsScreen(viewModel)
+                    StudySegment.HISTORY -> HistoryScreen(viewModel)
+                }
+            }
+        }
+    }
+}

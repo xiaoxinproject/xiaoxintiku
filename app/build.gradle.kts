@@ -126,6 +126,8 @@ dependencies {
   // 本地 OCR：PP-OCRv6 端侧推理（onnxruntime + opencv，仅 arm64 打包）
   implementation(libs.onnxruntime.android)
   implementation(libs.opencv.android)
+  // Liquid Glass 背景模糊（模糊其后方内容，API 31+ 走真模糊）
+  implementation(libs.haze)
   // implementation(libs.play.services.location)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

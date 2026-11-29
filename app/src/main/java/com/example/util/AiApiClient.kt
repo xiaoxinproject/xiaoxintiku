@@ -38,7 +38,6 @@ object AiApiClient {
         documentText: String,
         config: AiModelConfig
     ): QuizResponse = withContext(Dispatchers.IO) {
-        val qCount = AiSettings.getQuestionCount(context)
         val truncatedText = if (documentText.length > 20000) {
             documentText.take(20000) + "\n\n[内容过长，已被自动截断...]"
         } else {
@@ -49,7 +48,10 @@ object AiApiClient {
             你是一个资深的教育专家和内容分析师。请阅读以下文档内容，并完成以下任务：
             
             1. 自动提取并总结该文档的关键内容、核心要点与知识架构。总结必须使用 Markdown 格式，具备优秀的视觉层次感，包含粗体、无序列表等排版（注意：用 Markdown 格式进行内容总结，但整个输出必须嵌套在下方的 JSON 结构中）。
-            2. 根据文档的核心知识点，设计 $qCount 道高质量的多样化评测题目，涵盖文档中的核心考点与概念。
+            2. 根据文档的核心知识点，设计高质量的多样化评测题目，涵盖文档中的核心考点与概念。
+               题目数量请你根据内容的实际信息量自行判断：知识点密集、篇幅长的文档可多出题（15-25 道），
+               内容较简略的文档则少出题（5-10 道）。宁缺毋滥——不要为凑数量而出重复或空洞的题目，
+               每一道题都应对应文档中真实存在的考点。
             题目类型必须包含以下四种，并在生成的 JSON 中混合出现：
                - SINGLE_CHOICE（单选题）: 4个选项，有且仅有 1 个正确选项
                - MULTIPLE_CHOICE（多选题）: 4-5个选项，有 2 个或 2 个以上正确选项
@@ -101,10 +103,10 @@ object AiApiClient {
             ---
         """.trimIndent()
 
-        val responseText = when (config.provider) {
-            AiProvider.GEMINI -> callGemini(config.modelName, config.apiKey, prompt)
-            AiProvider.DEEPSEEK -> callOpenAiCompatible(config.customUrl, config.modelName, config.apiKey, prompt)
-            AiProvider.QWEN -> callOpenAiCompatible(config.customUrl, config.modelName, config.apiKey, prompt)
+        val responseText = when (config.protocol) {
+            AiProtocol.GEMINI -> callGemini(config.modelName, config.apiKey, prompt)
+            AiProtocol.OPENAI_COMPATIBLE ->
+                callOpenAiCompatible(config.baseUrl, config.modelName, config.apiKey, prompt)
         }
 
         val cleanedJson = cleanJsonResponse(responseText)
@@ -126,25 +128,25 @@ object AiApiClient {
             throw IllegalArgumentException("请先拍摄或选择至少一张图片")
         }
         
-        val apiKey = if (config.provider == AiProvider.GEMINI) {
-            if (config.apiKey.isNotBlank()) config.apiKey else BuildConfig.GEMINI_API_KEY
-        } else {
-            BuildConfig.GEMINI_API_KEY
-        }
-        
+        val apiKey = config.apiKey
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            throw IllegalArgumentException("拍照导入题库需要使用 Gemini 视觉多模态能力，请输入有效的 Gemini API Key（可在‘设置’页面中配置，或在 AI Studio 的 Secrets 面板中添加 GEMINI_API_KEY）。")
+            throw IllegalArgumentException(
+                "图片直传需要使用 Gemini 多模态能力，请先在「设置」中为 Gemini 服务商配置有效的 API Key。" +
+                    "（提示：开启本地 OCR 后，可改用任意文本模型处理图片）"
+            )
         }
 
-        val qCount = AiSettings.getQuestionCount(context)
-        val model = "gemini-3.5-flash"
+        // 模型名取用户配置；留空时回退到视觉能力可用的默认模型
+        val model = config.modelName.ifBlank { "gemini-1.5-flash" }
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
 
         val prompt = """
             你是一个多模态内容识别专家与资深教育考评专家。请仔细阅读并识别我提供的所有图片（包括黑板、试卷、手写笔记、印刷材料等）中的所有文字与题目内容，并完成以下任务：
             
             1. 自动提取、识别并总结所有图片中的核心知识点与核心要点。总结必须使用 Markdown 格式（注意：用 Markdown 格式进行内容总结，但整个输出必须嵌套在下方的 JSON 结构中）。
-            2. 根据图片中已经印刷/书写的具体题目（优先），或根据图片中包含的知识点内容（如果图片中没有具体题目），设计、整理并输出 $qCount 道高质量的评测题目。
+            2. 根据图片中已经印刷/书写的具体题目（优先），或根据图片中包含的知识点内容（如果图片中没有具体题目），设计、整理并输出高质量的评测题目。
+               题量请按图片实际信息量判断：题目密集的试卷可多输出（按实际题数），知识点型的笔记则 8-15 道即可。
+               不要为凑数量编造图片中不存在的题目。
             题目类型必须包含以下四种，并在生成的 JSON 中混合出现：
                - SINGLE_CHOICE（单选题）: 4个选项，有且仅有 1 个正确选项
                - MULTIPLE_CHOICE（多选题）: 4-5个选项，有 2 个或 2 个以上正确选项

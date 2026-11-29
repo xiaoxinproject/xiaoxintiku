@@ -1,112 +1,111 @@
 package com.example.ui.screen
 
-import android.content.Context
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
-import kotlinx.coroutines.delay
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Task
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.QuizAttempt
-import com.example.data.QuizDocument
-import com.example.model.QuizQuestion
-import com.example.ocr.OcrEngineType
-import com.example.ocr.OcrProcessor
-import com.example.ocr.OcrSettings
-import com.example.util.AiApiClient
-import com.example.util.AiModelConfig
-import com.example.util.AiProvider
-import com.example.util.WebDavClient
-import com.example.util.QuizBackupHelper
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.FactCheck
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.*
 import com.example.ui.ImportState
 import com.example.ui.QuizViewModel
+import com.example.ui.components.FloatingTabSpacer
+import com.example.ui.components.GlassCard
+import com.example.ui.components.LargeTitleScaffold
+import com.example.ui.components.PillButton
+import com.example.ui.components.PillButtonStyle
+import com.example.ui.components.SegmentedControl
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Spacing
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
-// ==================== 1. IMPORT SCREEN ====================
+/** 导入方式 */
+private enum class ImportMode(val label: String) {
+    DOCUMENT("文档导入"),
+    CAMERA("拍照识别")
+}
+
+/**
+ * 导入页（重设计版）。
+ *
+ * 交互逻辑与旧版完全一致，仅重做视觉：
+ * - Material TabRow → iOS 分段控件
+ * - Card + 边框 → 无边框浅底卡片（靠明度差区分层级）
+ * - Button → 胶囊按钮
+ * - 顶部改为 iOS 大标题，随滚动收起
+ */
 @Composable
 fun ImportScreen(viewModel: QuizViewModel) {
     val context = LocalContext.current
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+
     var titleInput by remember { mutableStateOf("") }
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf("") }
-
-    var importTab by remember { mutableStateOf(0) } // 0 = 文档导入, 1 = 拍照识别
+    var mode by remember { mutableStateOf(ImportMode.DOCUMENT) }
     var selectedImages by remember { mutableStateOf<List<android.graphics.Bitmap>>(emptyList()) }
 
+    val listState = rememberLazyListState()
+
+    // ===== 四个 launcher，逻辑与旧版一致 =====
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap: android.graphics.Bitmap? ->
-        bitmap?.let {
-            selectedImages = selectedImages + it
-        }
+        bitmap?.let { selectedImages = selectedImages + it }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -127,9 +126,7 @@ fun ImportScreen(viewModel: QuizViewModel) {
                 val inputStream = context.contentResolver.openInputStream(uri)
                 val bitmap = android.graphics.BitmapFactory.decodeStream(inputStream)
                 inputStream?.close()
-                bitmap?.let {
-                    selectedImages = selectedImages + it
-                }
+                bitmap?.let { selectedImages = selectedImages + it }
             } catch (e: Exception) {
                 Toast.makeText(context, "加载图片失败: ${e.message}", Toast.LENGTH_SHORT).show()
             }
@@ -141,7 +138,6 @@ fun ImportScreen(viewModel: QuizViewModel) {
     ) { uri: Uri? ->
         uri?.let {
             selectedFileUri = it
-            // Attempt to resolve file name
             val name = getFileNameFromUri(context, it) ?: "未命名文件"
             selectedFileName = name
             if (titleInput.isBlank()) {
@@ -150,507 +146,372 @@ fun ImportScreen(viewModel: QuizViewModel) {
         }
     }
 
-    val scope = rememberCoroutineScope()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Top,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(10.dp))
-
-        TabRow(
-            selectedTabIndex = importTab,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp)
+    val pickDocument = {
+        filePickerLauncher.launch(
+            arrayOf(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/pdf"
+            )
+        )
+    }
+    val openCamera = {
+        if (ContextCompat.checkSelfPermission(
+                context, Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
         ) {
-            Tab(selected = importTab == 0, onClick = { importTab = 0 }) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("文档导入")
-                }
-            }
-            Tab(selected = importTab == 1, onClick = { importTab = 1 }) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("拍照识别")
-                }
-            }
+            cameraLauncher.launch(null)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+    val openGallery = { galleryLauncher.launch("image/*") }
 
-        if (importTab == 0) {
-            Text(
-                text = "导入 Word / PDF 生成智能评测",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "支持自动读取文档中的关键段落、概念，由 AI 生成内容摘要并配置互动测验。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
-            )
-
-            // Title Input Form
-            OutlinedTextField(
-                value = titleInput,
-                onValueChange = { titleInput = it },
-                label = { Text("课程或文档主题标题") },
-                placeholder = { Text("例：计算机网络第一章、营销策略指南") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-                    .testTag("import_title_input"),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.BookmarkBorder, contentDescription = null) }
-            )
-
-            // Select File Box
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clickable {
-                        filePickerLauncher.launch(
-                            arrayOf(
-                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                "application/pdf"
-                            )
-                        )
-                    }
-                    .testTag("file_picker_card"),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (selectedFileUri != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (selectedFileUri == null) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .background(Color(0xFFD0BCFF), shape = RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudUpload,
-                                contentDescription = null,
-                                tint = Color(0xFF381E72),
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "选择本地 .docx / .pdf 文档",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "上传 .docx 或 .pdf 文件由 AI 一键生成大纲与互动测试题",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .background(MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Task,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "已选择文件",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = selectedFileName,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "点击重新选择",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
+    LargeTitleScaffold(
+        title = "导入",
+        subtitle = "把文档或照片变成互动题库",
+        listState = listState
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Spacing.pageHorizontal,
+                end = Spacing.pageHorizontal,
+                top = Spacing.xs
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            item {
+                SegmentedControl(
+                    options = ImportMode.entries,
+                    selected = mode,
+                    onSelect = { mode = it },
+                    label = { it.label }
+                )
             }
-        } else if (importTab == 1) {
-            Text(
-                text = "拍题库 / 手写试卷 / 笔记",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "支持连续拍摄多张照片或从相册选择多张图片，AI 将智能合并文字并生成评测。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-            )
 
-            // Title input
-            OutlinedTextField(
-                value = titleInput,
-                onValueChange = { titleInput = it },
-                label = { Text("拍摄题库的主题标题") },
-                placeholder = { Text("例：数学期中真题、名词解释强化背诵") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-                    .testTag("camera_import_title_input"),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.BookmarkBorder, contentDescription = null) }
-            )
-
-            // Dynamic Image List showing selected image thumbnails
-            if (selectedImages.isNotEmpty()) {
-                Card(
+            item {
+                OutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { titleInput = it },
+                    label = { Text("题库标题") },
+                    placeholder = {
+                        Text(
+                            if (mode == ImportMode.DOCUMENT) "例：计算机网络第一章"
+                            else "例：数学期中真题"
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "已添加 ${selectedImages.size} 张照片",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            TextButton(
-                                onClick = { selectedImages = emptyList() },
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "清除", modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text("清除所有", fontSize = 12.sp)
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(selectedImages.size) { index ->
-                                val bitmap = selectedImages[index]
-                                Box(
-                                    modifier = Modifier
-                                        .size(90.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape = RoundedCornerShape(8.dp))
-                                ) {
-                                    Image(
-                                        bitmap = bitmap.asImageBitmap(),
-                                        contentDescription = "照片 $index",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            selectedImages = selectedImages.toMutableList().apply { removeAt(index) }
-                                        },
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(24.dp)
-                                            .background(Color.Black.copy(alpha = 0.6f), shape = CircleShape)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "删除",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        .testTag(if (mode == ImportMode.DOCUMENT) "import_title_input" else "camera_import_title_input"),
+                    singleLine = true,
+                    shape = RoundedCornerShape(Radius.sm),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.Transparent,
+                        unfocusedContainerColor = AppTheme.colors.fillSecondary,
+                        focusedContainerColor = AppTheme.colors.fillSecondary
+                    )
+                )
+            }
+
+            if (mode == ImportMode.DOCUMENT) {
+                item {
+                    DocumentPickerCard(
+                        fileName = selectedFileName,
+                        hasFile = selectedFileUri != null,
+                        onClick = pickDocument
+                    )
                 }
             } else {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .padding(bottom = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(36.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "未添加任何照片\n请拍摄试卷或从相册选择",
-                                color = MaterialTheme.colorScheme.outline,
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.bodyMedium
+                item {
+                    if (selectedImages.isEmpty()) {
+                        ImageEmptyCard(onCamera = openCamera, onGallery = openGallery)
+                    } else {
+                        ImageThumbnailStrip(
+                            images = selectedImages,
+                            onRemove = { idx ->
+                                selectedImages = selectedImages.toMutableList().apply { removeAt(idx) }
+                            },
+                            onClear = { selectedImages = emptyList() }
+                        )
+                    }
+                }
+                if (selectedImages.isNotEmpty()) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            PillButton(
+                                text = "拍照",
+                                icon = Icons.Default.PhotoCamera,
+                                style = PillButtonStyle.Neutral,
+                                onClick = openCamera,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PillButton(
+                                text = "相册",
+                                icon = Icons.Default.PhotoLibrary,
+                                style = PillButtonStyle.Neutral,
+                                onClick = openGallery,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
 
-            // Capture Actions
+            if (importState is ImportState.Idle) {
+                item {
+                    PillButton(
+                        text = if (mode == ImportMode.DOCUMENT) "开始生成题库" else "识别并生成题库",
+                        icon = Icons.Default.AutoAwesome,
+                        onClick = {
+                            if (mode == ImportMode.DOCUMENT) {
+                                val uri = selectedFileUri
+                                if (uri == null) {
+                                    Toast.makeText(context, "请先选择一个 Word 或 PDF 文档", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.importDocxFile(uri, titleInput)
+                                }
+                            } else {
+                                if (selectedImages.isEmpty()) {
+                                    Toast.makeText(context, "请先拍摄或选择至少一张图片", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.importFromImages(selectedImages, titleInput)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(
+                                if (mode == ImportMode.DOCUMENT) "start_import_button"
+                                else "start_camera_import_button"
+                            )
+                    )
+                }
+            }
+
+            item {
+                when (val state = importState) {
+                    is ImportState.Idle -> {}
+                    is ImportState.ExtractingText -> StatusCard(
+                        title = "提取文档文本中",
+                        message = "正在读取并解析本地文档内容…",
+                        tint = MaterialTheme.colorScheme.primary,
+                        loading = true
+                    )
+                    is ImportState.OcrRecognizing -> StatusCard(
+                        title = "本机识别图片文字",
+                        message = "使用本地 OCR 离线识别，图片不会上传",
+                        tint = MaterialTheme.colorScheme.primary,
+                        loading = true
+                    )
+                    is ImportState.GeneratingQuiz -> StatusCard(
+                        title = "AI 正在分析",
+                        message = "理解内容、撰写总结并设计题目，请稍候…",
+                        tint = MaterialTheme.colorScheme.primary,
+                        loading = true
+                    )
+                    is ImportState.Success -> SuccessCard(
+                        title = state.document.title,
+                        onContinue = {
+                            selectedFileUri = null
+                            selectedFileName = ""
+                            titleInput = ""
+                            selectedImages = emptyList()
+                            viewModel.resetImportState()
+                        },
+                        onStartQuiz = {
+                            viewModel.startQuiz(state.document)
+                            viewModel.resetImportState()
+                        }
+                    )
+                    is ImportState.Error -> ErrorCard(
+                        message = state.message,
+                        onRetry = { viewModel.resetImportState() }
+                    )
+                }
+            }
+
+            item { FloatingTabSpacer() }
+        }
+    }
+}
+
+// ===== 以下为视觉子组件，不承载业务逻辑 =====
+
+@Composable
+private fun DocumentPickerCard(fileName: String, hasFile: Boolean, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    GlassCard(
+        onClick = onClick,
+        containerColor = if (hasFile) primary.copy(alpha = 0.08f) else AppTheme.colors.fillSecondary,
+        contentPadding = Spacing.xl,
+        modifier = Modifier.testTag("file_picker_card")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (hasFile) Icons.Default.Task else Icons.Default.CloudUpload,
+                    contentDescription = null,
+                    tint = primary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = if (hasFile) fileName else "选择 .docx 或 .pdf 文档",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = if (hasFile) "点击可重新选择" else "由 AI 生成大纲与互动题目",
+                style = MaterialTheme.typography.labelSmall,
+                color = AppTheme.colors.secondaryLabel,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImageEmptyCard(onCamera: () -> Unit, onGallery: () -> Unit) {
+    GlassCard(
+        containerColor = AppTheme.colors.fillSecondary,
+        contentPadding = Spacing.xl
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.PhotoCamera,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = "拍摄试卷或从相册选择",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = "支持多张图片，先本地 OCR 再交给 AI",
+                style = MaterialTheme.typography.labelSmall,
+                color = AppTheme.colors.secondaryLabel,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                PillButton(
+                    text = "拍照",
+                    icon = Icons.Default.PhotoCamera,
+                    style = PillButtonStyle.Tinted,
+                    onClick = onCamera,
+                    modifier = Modifier.weight(1f)
+                )
+                PillButton(
+                    text = "相册",
+                    icon = Icons.Default.PhotoLibrary,
+                    style = PillButtonStyle.Neutral,
+                    onClick = onGallery,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageThumbnailStrip(
+    images: List<android.graphics.Bitmap>,
+    onRemove: (Int) -> Unit,
+    onClear: () -> Unit
+) {
+    GlassCard(contentPadding = Spacing.sm) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "已添加 ${images.size} 张",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = Spacing.xxs)
+            )
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .clip(RoundedCornerShape(Radius.xs))
+                    .clickable(onClick = onClear)
+                    .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = {
-                        if (androidx.core.content.ContextCompat.checkSelfPermission(
-                                context,
-                                android.Manifest.permission.CAMERA
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) {
-                            cameraLauncher.launch(null)
-                        } else {
-                            cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA)
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("拍照取图", fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = {
-                        galleryLauncher.launch("image/*")
-                    },
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("相册多选", fontWeight = FontWeight.Bold)
-                }
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = AppTheme.colors.danger,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(Spacing.xxs))
+                Text(
+                    text = "清除",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppTheme.colors.danger
+                )
             }
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Actions and Status Display based on ImportState
-        when (importState) {
-            is ImportState.Idle -> {
-                if (importTab == 0) {
-                    Button(
-                        onClick = {
-                            val uri = selectedFileUri
-                            if (uri == null) {
-                                Toast.makeText(context, "请先选择一个 Word 或 PDF 文档", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            viewModel.importDocxFile(uri, titleInput)
-                        },
+        Spacer(Modifier.height(Spacing.xs))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            items(images.size) { index ->
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("start_import_button"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(Radius.xs))
+                ) {
+                    Image(
+                        bitmap = images[index].asImageBitmap(),
+                        contentDescription = "照片 ${index + 1}",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
                     )
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("智能生成大纲与测验", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            } else if (importTab == 1) {
-                Button(
-                    onClick = {
-                        if (selectedImages.isEmpty()) {
-                            Toast.makeText(context, "请先拍摄或选择至少一张图片", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        viewModel.importFromImages(selectedImages, titleInput)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("start_camera_import_button"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("AI 智能识别图片并分析题目", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            }
-        }
-
-            is ImportState.ExtractingText -> {
-                ImportLoadingCard("提取文档文本中", "正在快速读取并解析本地文档内容...")
-            }
-
-            is ImportState.OcrRecognizing -> {
-                ImportLoadingCard("本机识别图片文字中", "正在使用本地 OCR 引擎离线识别，不上传图片，请稍候...")
-            }
-
-            is ImportState.GeneratingQuiz -> {
-                ImportLoadingCard("AI 智能分析中", "AI 正在理解内容、撰写总结，并精心设计选择题。请耐心等待 10-30 秒...")
-            }
-
-            is ImportState.Success -> {
-                val doc = (importState as ImportState.Success).document
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
-                    border = BorderStroke(1.dp, Color(0xFF81C784))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(3.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .clickable { onRemove(index) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(36.dp)
+                            Icons.Default.Close,
+                            contentDescription = "删除",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "分析成功！",
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1B5E20),
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            "已成功为《${doc.title}》生成高含金量摘要与测试题。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF2E7D32),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        
-                        Row {
-                            OutlinedButton(
-                                onClick = {
-                                    selectedFileUri = null
-                                    selectedFileName = ""
-                                    titleInput = ""
-                                    viewModel.resetImportState()
-                                },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF1B5E20)),
-                                border = BorderStroke(1.dp, Color(0xFF81C784)),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("继续导入")
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Button(
-                                onClick = {
-                                    viewModel.startQuiz(doc)
-                                    viewModel.resetImportState()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                                modifier = Modifier.weight(1.2f)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("立即进入测试", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            is ImportState.Error -> {
-                val errorMsg = (importState as ImportState.Error).message
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFDE8E8)),
-                    border = BorderStroke(1.dp, Color(0xFFF8B4B4))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            Icons.Default.Error,
-                            contentDescription = null,
-                            tint = Color(0xFFC81E1E),
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "生成失败",
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF9B1C1C),
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            errorMsg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF9B1C1C),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = { viewModel.resetImportState() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC81E1E)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("返回重试")
-                        }
                     }
                 }
             }
@@ -659,25 +520,121 @@ fun ImportScreen(viewModel: QuizViewModel) {
 }
 
 @Composable
-fun ImportLoadingCard(title: String, subtitle: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun StatusCard(title: String, message: String, tint: Color, loading: Boolean) {
+    GlassCard(containerColor = tint.copy(alpha = 0.08f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (loading) {
+                CircularProgressIndicator(
+                    color = tint,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(28.dp)
+                )
+            } else {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = tint)
+            }
+            Spacer(Modifier.width(Spacing.sm))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppTheme.colors.secondaryLabel
+                )
             }
         }
     }
+}
+
+@Composable
+private fun SuccessCard(title: String, onContinue: () -> Unit, onStartQuiz: () -> Unit) {
+    val success = AppTheme.colors.success
+    GlassCard(containerColor = success.copy(alpha = 0.10f)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = success,
+                modifier = Modifier.size(38.dp)
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                "生成完成",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                "《$title》已就绪",
+                style = MaterialTheme.typography.labelSmall,
+                color = AppTheme.colors.secondaryLabel,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                PillButton(
+                    text = "再导一份",
+                    style = PillButtonStyle.Neutral,
+                    onClick = onContinue,
+                    modifier = Modifier.weight(1f)
+                )
+                PillButton(
+                    text = "开始练习",
+                    icon = Icons.Default.PlayArrow,
+                    style = PillButtonStyle.Primary,
+                    onClick = onStartQuiz,
+                    modifier = Modifier.weight(1.2f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorCard(message: String, onRetry: () -> Unit) {
+    val danger = AppTheme.colors.danger
+    GlassCard(containerColor = danger.copy(alpha = 0.10f)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                Icons.Default.Error,
+                contentDescription = null,
+                tint = danger,
+                modifier = Modifier.size(38.dp)
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                "生成失败",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                message,
+                style = MaterialTheme.typography.labelSmall,
+                color = AppTheme.colors.secondaryLabel,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(Spacing.md))
+            PillButton(
+                text = "重新尝试",
+                style = PillButtonStyle.Destructive,
+                onClick = onRetry,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** 保留原名，供其他页面继续使用 */
+@Composable
+fun ImportLoadingCard(title: String, subtitle: String) {
+    StatusCard(title = title, message = subtitle, tint = MaterialTheme.colorScheme.primary, loading = true)
 }

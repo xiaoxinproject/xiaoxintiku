@@ -4,16 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.delay
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,10 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -34,58 +24,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.QuizAttempt
 import com.example.data.QuizDocument
-import com.example.model.QuizQuestion
-import com.example.ocr.OcrEngineType
-import com.example.ocr.OcrProcessor
-import com.example.ocr.OcrSettings
-import com.example.util.AiApiClient
-import com.example.util.AiModelConfig
-import com.example.util.AiProvider
-import com.example.util.WebDavClient
 import com.example.util.QuizBackupHelper
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.FactCheck
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.components.EmptyState
+import com.example.ui.components.FloatingTabSpacer
+import com.example.ui.components.GlassCard
+import com.example.ui.components.LargeTitleScaffold
+import com.example.ui.components.PillButton
+import com.example.ui.components.PillButtonStyle
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Spacing
 import com.example.ui.QrScannerView
 import com.example.ui.QuizViewModel
 
@@ -100,6 +70,9 @@ fun DocsScreen(viewModel: QuizViewModel) {
     var docToShare by remember { mutableStateOf<QuizDocument?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showCameraScanner by remember { mutableStateOf(false) }
+
+    // 大标题折叠所需的滚动状态
+    val listState = rememberLazyListState()
 
     var showManualCreateDialog by remember { mutableStateOf(false) }
     var manualTitle by remember { mutableStateOf("") }
@@ -200,205 +173,81 @@ fun DocsScreen(viewModel: QuizViewModel) {
 
     if (selectedDocForDetail == null) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp)
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "已保存的学习文档",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                
-                OutlinedButton(
-                    onClick = { showImportDialog = true },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Default.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("扫码导入", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-
-            if (documents.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LargeTitleScaffold(
+                title = "题库",
+                subtitle = if (documents.isEmpty()) "还没有内容" else "共 ${documents.size} 个题库",
+                listState = listState,
+                actions = {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(AppTheme.colors.fillSecondary)
+                            .clickable { showImportDialog = true },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            Icons.Default.FolderOpen,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(60.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "暂无导入的文档",
-                            color = MaterialTheme.colorScheme.outline,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            "点击右上角「扫码导入」或返回「导入」界面！",
-                            color = MaterialTheme.colorScheme.outline,
-                            style = MaterialTheme.typography.bodySmall
+                            Icons.Default.QrCode,
+                            contentDescription = "扫码导入",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(documents) { doc ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedDocForDetail = doc }
-                                .testTag("doc_item_card_${doc.id}"),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    // Left side colorful pastel icon wrapper
-                                    val iconBg = remember(doc.id) {
-                                        val colors = listOf(Color(0xFFEADDFF), Color(0xFFFFD8E4), Color(0xFFD3E3FD))
-                                        colors[(doc.id.hashCode() and 0x7FFFFFFF) % colors.size]
-                                    }
-                                    val iconTint = remember(doc.id) {
-                                        val colors = listOf(Color(0xFF21005D), Color(0xFF31111D), Color(0xFF041E49))
-                                        colors[(doc.id.hashCode() and 0x7FFFFFFF) % colors.size]
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .background(iconBg, shape = RoundedCornerShape(12.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Description,
-                                            contentDescription = null,
-                                            tint = iconTint,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
- 
-                                    // Title and description details
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = doc.title,
-                                            fontWeight = FontWeight.Bold,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.AttachFile,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(2.dp))
-                                            Text(
-                                                text = doc.fileName,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.secondary,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { viewModel.deleteDocument(doc.id) },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = "删除",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    val dateStr = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(doc.createdAt))
-                                    Text(
-                                        text = "解析于: $dateStr",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = { docToShare = doc },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.height(32.dp),
-                                            shape = RoundedCornerShape(16.dp)
-                                        ) {
-                                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(12.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("分享", style = MaterialTheme.typography.labelMedium)
-                                        }
-
-                                        Button(
-                                            onClick = { viewModel.startQuiz(doc) },
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                            modifier = Modifier.height(32.dp),
-                                            shape = RoundedCornerShape(16.dp)
-                                        ) {
-                                            Icon(Icons.Default.PlayCircle, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("开始测试", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
-                            }
+            ) {
+                if (documents.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        EmptyState(
+                            icon = Icons.Default.FolderOpen,
+                            title = "暂无题库",
+                            description = "在「导入」页选择文档或拍照，即可生成第一个互动题库",
+                            modifier = Modifier.padding(top = Spacing.lg)
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = Spacing.pageHorizontal,
+                            end = Spacing.pageHorizontal,
+                            top = Spacing.xs
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        items(documents) { doc ->
+                            DocumentRow(
+                                doc = doc,
+                                onOpen = { selectedDocForDetail = doc },
+                                onShare = { docToShare = doc },
+                                onDelete = { viewModel.deleteDocument(doc.id) },
+                                onStart = { viewModel.startQuiz(doc) }
+                            )
                         }
+                        item { FloatingTabSpacer() }
                     }
                 }
             }
 
-            // Close Column
-            }
-
-            FloatingActionButton(
-                onClick = { showManualCreateDialog = true },
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(24.dp)
+                    .padding(end = Spacing.pageHorizontal)
+                    .padding(bottom = Spacing.floatingTabClearance + Spacing.xs)
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .shadow(8.dp, RoundedCornerShape(Radius.pill))
+                    .clickable { showManualCreateDialog = true }
                     .testTag("fab_create_manual_quiz"),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "手动创建题库")
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "手动创建题库",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
     } else {
@@ -1115,5 +964,116 @@ fun DocsScreen(viewModel: QuizViewModel) {
             },
             onClose = { showCameraScanner = false }
         )
+    }
+}
+
+
+
+/**
+ * 题库列表行。
+ *
+ * 视觉：无边框浅底卡片，左侧彩色图标，右侧操作按钮为胶囊。
+ * 与旧版相比去掉了卡片边框与内部分隔线，改用更克制的层次。
+ */
+@Composable
+private fun DocumentRow(
+    doc: QuizDocument,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onStart: () -> Unit
+) {
+    // 注意：AppTheme.colors 是 @Composable getter，必须在 Composable 上下文中读取，
+    // 不能放进 remember {} 的 lambda 里。
+    val accentPalette = listOf(
+        AppTheme.colors.indigo,
+        AppTheme.colors.purple,
+        AppTheme.colors.teal,
+        MaterialTheme.colorScheme.primary
+    )
+    val accent = accentPalette[(doc.id.hashCode() and 0x7FFFFFFF) % accentPalette.size]
+
+    GlassCard(
+        onClick = onOpen,
+        cornerRadius = Radius.lg,
+        contentPadding = Spacing.md
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Description,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = doc.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault())
+                        .format(Date(doc.createdAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppTheme.colors.secondaryLabel,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .clickable(onClick = onDelete),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "删除",
+                    tint = AppTheme.colors.danger,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            PillButton(
+                text = "分享",
+                icon = Icons.Default.Share,
+                style = PillButtonStyle.Neutral,
+                onClick = onShare,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+            )
+            PillButton(
+                text = "开始练习",
+                icon = Icons.Default.PlayCircle,
+                style = PillButtonStyle.Tinted,
+                onClick = onStart,
+                modifier = Modifier
+                    .weight(1.4f)
+                    .height(40.dp)
+            )
+        }
     }
 }
