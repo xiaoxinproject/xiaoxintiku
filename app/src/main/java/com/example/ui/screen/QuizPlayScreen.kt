@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.QuizAttempt
+import com.example.data.QuizCodec
 import com.example.data.QuizDocument
 import com.example.model.QuizQuestion
 import com.example.ocr.OcrEngineType
@@ -78,9 +79,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,10 +120,7 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                 if (outputStream != null) {
                     val attempt = if (session.isSubmitted) {
                         // Create mock temp attempt for PDF print
-                        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
-                        val answersType = Types.newParameterizedType(Map::class.java, String::class.java, UserQuizAnswer::class.java)
-                        val answersAdapter = moshi.adapter<Map<String, UserQuizAnswer>>(answersType)
-                        val json = answersAdapter.toJson(session.userAnswers.mapKeys { it.key.toString() })
+                        val json = QuizCodec.encodeAnswers(session.userAnswers)
                         
                         QuizAttempt(
                             documentId = session.document.id,

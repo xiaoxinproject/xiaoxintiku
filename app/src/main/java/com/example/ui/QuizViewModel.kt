@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.QuizAttempt
+import com.example.data.QuizCodec
 import com.example.data.QuizDocument
 import com.example.data.QuizRepository
 import com.example.model.QuizQuestion
@@ -24,9 +25,6 @@ import com.example.util.DocxParser
 import com.example.util.PdfParser
 import com.example.util.PdfExporter
 import com.squareup.moshi.JsonClass
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -66,7 +64,6 @@ data class ActiveQuizSession(
 
 class QuizViewModel(application: Application, private val repository: QuizRepository) : AndroidViewModel(application) {
     private val TAG = "QuizViewModel"
-    private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
 
     // Database Flows
     val documents: StateFlow<List<QuizDocument>> = repository.allDocumentsFlow
@@ -244,9 +241,7 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
                 val response = AiApiClient.generateQuizAndSummary(context, extractedText, config)
 
                 // 3. Serialize questions
-                val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
-                val questionsAdapter = moshi.adapter<List<QuizQuestion>>(listType)
-                val questionsJson = questionsAdapter.toJson(response.questions)
+                val questionsJson = QuizCodec.encodeQuestions(response.questions)
 
                 // 4. Save to Database
                 val newDoc = QuizDocument(
@@ -284,13 +279,7 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
 
     // Play Quiz Session
     fun startQuiz(document: QuizDocument) {
-        val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
-        val adapter = moshi.adapter<List<QuizQuestion>>(listType)
-        val questions = try {
-            adapter.fromJson(document.questionsJson) ?: emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
+        val questions = QuizCodec.decodeQuestions(document.questionsJson)
 
         _activeSession.value = ActiveQuizSession(
             document = document,
@@ -406,9 +395,7 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
         // Save Attempt to Database
         if (current.document.id != -1) {
             viewModelScope.launch {
-                val answersType = Types.newParameterizedType(Map::class.java, String::class.java, UserQuizAnswer::class.java)
-                val answersAdapter = moshi.adapter<Map<String, UserQuizAnswer>>(answersType)
-                val answersJson = answersAdapter.toJson(current.userAnswers.mapKeys { it.key.toString() })
+                val answersJson = QuizCodec.encodeAnswers(current.userAnswers)
 
                 val attempt = QuizAttempt(
                     documentId = current.document.id,
@@ -470,16 +457,8 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
         }
     }
 
-    fun parseUserAnswers(json: String): Map<Int, UserQuizAnswer> {
-        val answersType = Types.newParameterizedType(Map::class.java, String::class.java, UserQuizAnswer::class.java)
-        val answersAdapter = moshi.adapter<Map<String, UserQuizAnswer>>(answersType)
-        return try {
-            val map = answersAdapter.fromJson(json) ?: emptyMap()
-            map.mapKeys { it.key.toIntOrNull() ?: 0 }
-        } catch (e: Exception) {
-            emptyMap()
-        }
-    }
+    fun parseUserAnswers(json: String): Map<Int, UserQuizAnswer> =
+        QuizCodec.decodeAnswers(json)
 
     fun getWrongQuestionsList(
         documentsList: List<QuizDocument>,
@@ -590,9 +569,7 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
                     AiApiClient.generateQuizAndSummaryFromImages(context, bitmaps, config)
                 }
 
-                val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
-                val questionsAdapter = moshi.adapter<List<QuizQuestion>>(listType)
-                val questionsJson = questionsAdapter.toJson(result.questions)
+                val questionsJson = QuizCodec.encodeQuestions(result.questions)
 
                 val document = QuizDocument(
                     title = title.trim().ifBlank { "相机识别题库_${System.currentTimeMillis() / 1000}" },
@@ -648,23 +625,13 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
     }
 
     // Parse Questions Helper
-    fun parseQuestions(json: String): List<QuizQuestion> {
-        val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
-        val adapter = moshi.adapter<List<QuizQuestion>>(listType)
-        return try {
-            adapter.fromJson(json) ?: emptyList()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse questions JSON", e)
-            emptyList()
-        }
-    }
+    fun parseQuestions(json: String): List<QuizQuestion> =
+        QuizCodec.decodeQuestions(json)
 
     // Update Questions Helper
     fun updateDocumentQuestions(document: QuizDocument, updatedQuestions: List<QuizQuestion>) {
         viewModelScope.launch {
-            val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
-            val questionsAdapter = moshi.adapter<List<QuizQuestion>>(listType)
-            val questionsJson = questionsAdapter.toJson(updatedQuestions)
+            val questionsJson = QuizCodec.encodeQuestions(updatedQuestions)
             val updatedDoc = document.copy(questionsJson = questionsJson)
             repository.insertDocument(updatedDoc)
             

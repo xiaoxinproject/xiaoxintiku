@@ -11,11 +11,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.Log
 import com.example.data.QuizAttempt
+import com.example.data.QuizCodec
 import com.example.data.QuizDocument
-import com.example.model.QuizQuestion
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -231,39 +228,24 @@ object PdfExporter {
         drawTextBlock("二、 智能评测题目", sectionHeaderPaint, 15f, isSectionHeader = true)
 
         // Decode questions JSON
-        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
-        val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
-        val adapter = moshi.adapter<List<QuizQuestion>>(listType)
-        val questions = try {
-            adapter.fromJson(document.questionsJson) ?: emptyList()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse questions for PDF export", e)
-            emptyList()
-        }
+        val questions = QuizCodec.decodeQuestions(document.questionsJson)
 
         // Parse user answers if attempt exists
         val userAnswersNew = mutableMapOf<Int, com.example.ui.UserQuizAnswer>()
         val userAnswersOld = mutableMapOf<Int, Int>()
         var isNewFormat = false
         if (attempt != null) {
-            try {
-                val answersType = Types.newParameterizedType(Map::class.java, String::class.java, com.example.ui.UserQuizAnswer::class.java)
-                val answersAdapter = moshi.adapter<Map<String, com.example.ui.UserQuizAnswer>>(answersType)
-                val rawMap = answersAdapter.fromJson(attempt.answersJson) ?: emptyMap()
-                rawMap.forEach { (k, v) ->
-                    userAnswersNew[k.toIntOrNull() ?: 0] = v
-                }
+            // 先用当前格式解析；失败再回退到旧格式（值为选项下标数字）
+            val newFormat = QuizCodec.decodeAnswersOrNull(attempt.answersJson)
+            if (newFormat != null) {
+                userAnswersNew.putAll(newFormat)
                 isNewFormat = true
-            } catch (e: Exception) {
-                try {
-                    val answersType = Types.newParameterizedType(Map::class.java, String::class.java, Double::class.java)
-                    val answersAdapter = moshi.adapter<Map<String, Double>>(answersType)
-                    val rawMap = answersAdapter.fromJson(attempt.answersJson) ?: emptyMap()
-                    rawMap.forEach { (k, v) ->
-                        userAnswersOld[k.toIntOrNull() ?: 0] = v.toInt()
-                    }
-                } catch (ex: Exception) {
-                    Log.e(TAG, "Failed to parse user answers for PDF export", ex)
+            } else {
+                val oldFormat = QuizCodec.decodeLegacyAnswersOrNull(attempt.answersJson)
+                if (oldFormat != null) {
+                    userAnswersOld.putAll(oldFormat)
+                } else {
+                    Log.e(TAG, "Failed to parse user answers for PDF export")
                 }
             }
         }
