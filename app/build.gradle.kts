@@ -12,7 +12,8 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.docquiz.qxzpwt"
-    minSdk = 24
+    // PP-OCRv6 SDK 要求 minSdk 26（Android 8.0）
+    minSdk = 26
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
@@ -49,17 +50,32 @@ android {
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName(if (hasUploadKey) "release" else "debugConfig")
+
+      // 生产包只保留 arm64-v8a。
+      // onnxruntime + opencv 的 x86_64 版 so 合计约 87MB（仅 OpenCV 就 49MB），
+      // 而 arm64 仅 50MB；x86_64 只是模拟器调试需要，不应进入正式包。
+      ndk {
+        abiFilters += listOf("arm64-v8a")
+      }
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      // 调试包额外保留 x86_64，便于在模拟器上验证 PP-OCRv6 的真实推理效果
+      ndk {
+        abiFilters += listOf("arm64-v8a", "x86_64")
+      }
+    }
   }
 
   // 仅保留中文与英文资源，裁掉 AndroidX/Compose 内置的多语言字符串
   androidResources {
     localeFilters += listOf("zh", "en")
+    // OCR 模型体积大且只需顺序读取，不压缩可加快冷启动加载
+    noCompress += listOf("onnx")
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
   }
   buildFeatures {
     compose = true
@@ -105,6 +121,11 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // 本地 OCR：ML Kit 中文识别（自带离线模型，约 1.9MB）
+  implementation(libs.mlkit.text.recognition.chinese)
+  // 本地 OCR：PP-OCRv6 端侧推理（onnxruntime + opencv，仅 arm64 打包）
+  implementation(libs.onnxruntime.android)
+  implementation(libs.opencv.android)
   // implementation(libs.play.services.location)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

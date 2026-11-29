@@ -8,6 +8,16 @@ import java.util.zip.Inflater
 object PdfParser {
     private const val TAG = "PdfParser"
 
+    /**
+     * 当 PDF 中提取不到任何文本（典型情况：纯图片扫描件）时返回的固定提示。
+     * 调用方通过 [isTextless] 判断，进而回退到本地 OCR。
+     */
+    const val NO_TEXT_MESSAGE = "无法提取 PDF 文本内容。请确保该 PDF 文件是文字版（而非纯图片扫描件）。"
+
+    /** 判断 [extractText] 的返回值是否代表「没有可提取的文本」。 */
+    fun isTextless(text: String): Boolean =
+        text.isBlank() || text.trim() == NO_TEXT_MESSAGE
+
     fun extractText(inputStream: InputStream): String {
         try {
             val bytes = inputStream.readBytes()
@@ -76,7 +86,7 @@ object PdfParser {
         
         val output = result.toString().trim()
         if (output.isBlank()) {
-            return "无法提取 PDF 文本内容。请确保该 PDF 文件是文字版（而非纯图片扫描件）。"
+            return NO_TEXT_MESSAGE
         }
         
         return output

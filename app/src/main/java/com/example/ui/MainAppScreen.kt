@@ -50,6 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.QuizAttempt
 import com.example.data.QuizDocument
 import com.example.model.QuizQuestion
+import com.example.ocr.OcrEngineType
+import com.example.ocr.OcrProcessor
+import com.example.ocr.OcrSettings
 import com.example.util.AiApiClient
 import com.example.util.AiModelConfig
 import com.example.util.AiProvider
@@ -661,6 +664,10 @@ fun ImportScreen(viewModel: QuizViewModel) {
 
             is ImportState.ExtractingText -> {
                 ImportLoadingCard("提取文档文本中", "正在快速读取并解析本地文档内容...")
+            }
+
+            is ImportState.OcrRecognizing -> {
+                ImportLoadingCard("本机识别图片文字中", "正在使用本地 OCR 引擎离线识别，不上传图片，请稍候...")
             }
 
             is ImportState.GeneratingQuiz -> {
@@ -2952,6 +2959,78 @@ fun SettingsScreen(viewModel: QuizViewModel) {
                     onClick = { viewModel.updateQuestionCount(count) },
                     label = { Text("${count} 题", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                     modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // ===== 本地 OCR 引擎 =====
+        val ocrPrefsEngine = remember { OcrSettings.getEngine(context) }
+        val ocrPrefsEnabled = remember { OcrSettings.isEnabled(context) }
+        var ocrEnabled by remember { mutableStateOf(ocrPrefsEnabled) }
+        var ocrEngine by remember { mutableStateOf(ocrPrefsEngine) }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("第四步：本地文字识别（OCR）", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "拍照或扫描件先在本机离线识别成文字，再交给大模型。开启后文本类模型（DeepSeek / 千问）也能处理图片。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = ocrEnabled,
+                onCheckedChange = {
+                    ocrEnabled = it
+                    OcrSettings.setEnabled(context, it)
+                }
+            )
+        }
+
+        if (ocrEnabled) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OcrEngineType.entries.forEach { type ->
+                val selected = ocrEngine == type
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            ocrEngine = type
+                            OcrSettings.setEngine(context, type)
+                            // 切换引擎后释放旧实例，避免 onnxruntime 会话常驻内存
+                            scope.launch { OcrProcessor.release() }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = selected, onClick = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(type.displayName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            type.description,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            if (ocrEngine == OcrEngineType.PADDLE_OCR) {
+                Text(
+                    text = "提示：PP-OCRv6 约占用 45MB，首次识别需加载模型（约 1-2 秒）。",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(start = 8.dp, top = 2.dp)
                 )
             }
         }

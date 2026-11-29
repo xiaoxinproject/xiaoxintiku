@@ -34,6 +34,11 @@ datastorePreferences = "1.1.7"
 robolectric = "4.16.1"
 roborazzi = "1.59.0"
 secretsGradlePlugin = "2.0.1"
+mlkitTextRecognitionChinese = "16.0.1"
+onnxruntimeAndroid = "1.21.1"
+# 必须用官方新编译版本：quickbirdstudios 的 4.5.3 是 2019 年产物，
+# 在新版 Android 上会因缺少 __lttf2 等符号而 dlopen 失败。
+opencvAndroid = "4.14.0"
 
 
 [libraries]
@@ -79,6 +84,11 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
+
+# 本地 OCR
+mlkit-text-recognition-chinese = { group = "com.google.mlkit", name = "text-recognition-chinese", version.ref = "mlkitTextRecognitionChinese" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntimeAndroid" }
+opencv-android = { group = "org.opencv", name = "opencv", version.ref = "opencvAndroid" }
 
 
 [plugins]

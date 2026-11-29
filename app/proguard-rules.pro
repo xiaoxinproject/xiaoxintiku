@@ -98,3 +98,36 @@
 # 本应用入口
 # ============================================================================
 -keep class com.example.MainActivity { *; }
+
+# ============================================================================
+# 本地 OCR：PP-OCRv6（ONNX Runtime + OpenCV，均为 JNI 库）
+# ----------------------------------------------------------------------------
+# JNI 通过类名/方法名从原生层反射回 Java，混淆后必然崩溃（UnsatisfiedLinkError），
+# 因此必须整体保留。这部分体积影响很小，相比运行时崩溃的代价完全值得。
+# ============================================================================
+-keep class com.paddle.ocr.** { *; }
+-dontwarn com.paddle.ocr.**
+
+# ONNX Runtime
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+
+# OpenCV Java 绑定：native 方法与 JNI 注册表强依赖原始类名
+-keep class org.opencv.** { *; }
+-dontwarn org.opencv.**
+
+# ============================================================================
+# 本地 OCR：ML Kit
+# ============================================================================
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_** { *; }
+-dontwarn com.google.android.gms.internal.mlkit_**
+
+# ML Kit 通过反射注册模型组件，需保留其元数据
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
+-keep class * implements com.google.mlkit.common.internal.MlKitComponentRegistrar { *; }
+
+# 本应用的 OCR 抽象层与两个引擎实现
+-keep class com.example.ocr.** { *; }

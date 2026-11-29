@@ -14,6 +14,9 @@ import com.example.data.QuizDocument
 import com.example.data.QuizRepository
 import com.example.model.QuizQuestion
 import com.example.model.QuizResponse
+import com.example.ocr.OcrProcessor
+import com.example.ocr.OcrSettings
+import com.example.ocr.PdfPageRenderer
 import com.example.util.AiApiClient
 import com.example.util.AiProvider
 import com.example.util.AiSettings
@@ -36,6 +39,9 @@ import java.io.OutputStream
 sealed interface ImportState {
     object Idle : ImportState
     object ExtractingText : ImportState
+
+    /** 正在本机离线识别图片 / 扫描件中的文字。 */
+    object OcrRecognizing : ImportState
     object GeneratingQuiz : ImportState
     data class Success(val document: QuizDocument) : ImportState
     data class Error(val message: String) : ImportState
@@ -193,13 +199,41 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
                     ?: throw Exception("无法读取所选文件，InputStream 为空")
 
                 val isPdf = fileName.lowercase().endsWith(".pdf") || contentResolver.getType(uri) == "application/pdf"
-                val extractedText = if (isPdf) {
-                    PdfParser.extractText(inputStream)
-                } else {
-                    DocxParser.extractText(inputStream)
+                var extractedText = inputStream.use { stream ->
+                    if (isPdf) {
+                        PdfParser.extractText(stream)
+                    } else {
+                        DocxParser.extractText(stream)
+                    }
                 }
 
-                if (extractedText.isBlank()) {
+                // 扫描件 PDF 没有文字层：回退到「渲染成图 + 本地 OCR」
+                if (isPdf && OcrSettings.isEnabled(context) && PdfParser.isTextless(extractedText)) {
+                    Log.d(TAG, "PDF 无可提取文字，尝试本地 OCR 回退")
+                    _importState.value = ImportState.OcrRecognizing
+
+                    val pages = PdfPageRenderer.renderPages(context, uri)
+                    if (pages.isEmpty()) {
+                        throw Exception(
+                            "无法解析该 PDF：文件既没有可提取的文字层，也无法渲染成图片进行识别。" +
+                                "请确认文件未加密或损坏。"
+                        )
+                    }
+
+                    val ocrResult = OcrProcessor.recognizeAll(context, pages)
+                    pages.forEach { it.recycle() }
+
+                    if (ocrResult == null || ocrResult.isEmpty) {
+                        throw Exception(
+                            "该 PDF 疑似纯图片扫描件，本地 OCR 未能识别出文字。" +
+                                "可以尝试提高图片清晰度，或在设置中切换高精度引擎（PP-OCRv6）。"
+                        )
+                    }
+                    extractedText = ocrResult.fullText
+                    Log.d(TAG, "PDF OCR 回退成功：${ocrResult.lines.size} 行")
+                }
+
+                if (extractedText.isBlank() || (isPdf && PdfParser.isTextless(extractedText))) {
                     throw Exception(if (isPdf) "未能从 PDF 文档中解析出任何文本内容。请确认该 PDF 包含可编辑文字，而不是纯图片扫描件。" else "未能从 Word 文档中解析出任何文本内容。请确认该文件不是加密文件，或者文件损坏。")
                 }
 
@@ -522,11 +556,40 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
 
     fun importFromImages(bitmaps: List<android.graphics.Bitmap>, title: String) {
         viewModelScope.launch {
-            _importState.value = ImportState.GeneratingQuiz
+            val context = getApplication<Application>()
             try {
-                val config = AiSettings.getFullConfig(getApplication())
-                val result = AiApiClient.generateQuizAndSummaryFromImages(getApplication(), bitmaps, config)
-                
+                val config = AiSettings.getFullConfig(context)
+
+                // ===== 第一步：优先在本机离线 OCR，把图片转成纯文本 =====
+                // 这样文本类模型（DeepSeek / 千问）也能处理拍照导入，
+                // 不再强依赖 Gemini 的多模态视觉能力。
+                var ocrText: String? = null
+                if (OcrSettings.isEnabled(context)) {
+                    _importState.value = ImportState.OcrRecognizing
+                    val ocrResult = OcrProcessor.recognizeAll(context, bitmaps)
+                    if (ocrResult != null && !ocrResult.isEmpty) {
+                        ocrText = ocrResult.fullText
+                        Log.d(
+                            TAG,
+                            "本地 OCR 完成：${ocrResult.engine.displayName}，" +
+                                "${ocrResult.lines.size} 行，${ocrResult.elapsedMs}ms"
+                        )
+                    } else {
+                        Log.w(TAG, "本地 OCR 未产出文本，回退到多模态直传")
+                    }
+                }
+
+                // ===== 第二步：生成题库 =====
+                val result = if (ocrText != null) {
+                    // 纯文本路径：任何 provider 都可用
+                    _importState.value = ImportState.GeneratingQuiz
+                    AiApiClient.generateQuizAndSummary(context, ocrText, config)
+                } else {
+                    // 回退路径：直接把图片交给多模态模型（目前仅 Gemini 支持）
+                    _importState.value = ImportState.GeneratingQuiz
+                    AiApiClient.generateQuizAndSummaryFromImages(context, bitmaps, config)
+                }
+
                 val listType = Types.newParameterizedType(List::class.java, QuizQuestion::class.java)
                 val questionsAdapter = moshi.adapter<List<QuizQuestion>>(listType)
                 val questionsJson = questionsAdapter.toJson(result.questions)
@@ -534,7 +597,9 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
                 val document = QuizDocument(
                     title = title.trim().ifBlank { "相机识别题库_${System.currentTimeMillis() / 1000}" },
                     fileName = "相机拍摄_${System.currentTimeMillis() / 1000}.jpg",
-                    extractedText = "【相机图片提取】本内容通过相机拍照并经 AI 智能识别生成。",
+                    // 保存真正识别出的文字，便于「查看原文」与后续重新生成
+                    extractedText = ocrText
+                        ?: "【相机图片提取】本内容通过相机拍照并经 AI 智能识别生成。",
                     summary = result.summary,
                     questionsJson = questionsJson
                 )
@@ -543,7 +608,9 @@ class QuizViewModel(application: Application, private val repository: QuizReposi
                 _importState.value = ImportState.Success(savedDoc)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to import from images", e)
-                _importState.value = ImportState.Error(e.message ?: "图片识别分析失败，请确认 API Key 并重试")
+                _importState.value = ImportState.Error(
+                    e.message ?: "图片识别分析失败，请确认 API Key 并重试"
+                )
             }
         }
     }
