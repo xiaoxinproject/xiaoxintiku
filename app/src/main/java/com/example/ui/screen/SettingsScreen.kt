@@ -758,7 +758,7 @@ private fun AboutSection() {
 
     GlassCard(
         onClick = {
-            runCatching { uriHandler.openUri("https://github.com/fuqing200509-eng/xiaoxintiku") }
+            runCatching { uriHandler.openUri("https://github.com/xiaoxinproject/xiaoxintiku") }
                 .onFailure {
                     Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
                 }
