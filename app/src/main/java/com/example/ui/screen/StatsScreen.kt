@@ -31,6 +31,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Spacing
+import com.example.util.StudyStats
 import com.example.ui.QuizViewModel
 
 // ==================== 6. STATS SCREEN (智能学习统计) ====================
@@ -55,7 +56,9 @@ fun StatsScreen(viewModel: QuizViewModel) {
 
     val avgScorePercent = remember(filteredAttempts) {
         if (filteredAttempts.isEmpty()) 0 else {
-            val totalPercent = filteredAttempts.sumOf { (it.score.toFloat() / it.totalQuestions * 100).toInt() }
+            val totalPercent = filteredAttempts.sumOf {
+                if (it.totalQuestions > 0) (it.score.toFloat() / it.totalQuestions * 100).toInt() else 0
+            }
             totalPercent / filteredAttempts.size
         }
     }
@@ -72,10 +75,17 @@ fun StatsScreen(viewModel: QuizViewModel) {
         }
     }
 
-    val listState = rememberLazyListState()
     val selectedDoc = documents.find { it.id == selectedDocId }
-    val recentAttempts = remember(attempts) {
-        attempts.sortedByDescending { it.completedAt }.take(5).reversed()
+    val recentAttempts = remember(filteredAttempts) {
+        filteredAttempts.sortedByDescending { it.completedAt }.take(5).reversed()
+    }
+    // 学习统计：今日/累计刷题数与时长、连续打卡、热力图
+    val todaySummary = remember(filteredAttempts) { StudyStats.todaySummary(filteredAttempts) }
+    val totalSummary = remember(filteredAttempts) { StudyStats.totalSummary(filteredAttempts) }
+    val streakDays = remember(filteredAttempts) { StudyStats.currentStreak(filteredAttempts) }
+    var heatWeeks by remember { mutableStateOf(8) }
+    val heatRows = remember(filteredAttempts, heatWeeks) {
+        StudyStats.heatmap(filteredAttempts, weeks = heatWeeks)
     }
     val subjectStats = remember(documents, attempts) {
         documents.map { doc ->
@@ -205,6 +215,119 @@ fun StatsScreen(viewModel: QuizViewModel) {
                 accent = AppTheme.colors.warning,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        Spacer(Modifier.height(Spacing.lg))
+
+        // ===== 今日/累计 刷题数与时长 =====
+        SectionHeader("刷题时长")
+        GlassCard(contentPadding = Spacing.md) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "今日",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.secondaryLabel
+                        )
+                        Text(
+                            text = "${todaySummary.questions} 题",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = StudyStats.formatDuration(todaySummary.seconds),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.tertiaryLabel
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "累计",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.secondaryLabel
+                        )
+                        Text(
+                            text = "${totalSummary.questions} 题",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = StudyStats.formatDuration(totalSummary.seconds),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.tertiaryLabel
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "连续打卡",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.secondaryLabel
+                        )
+                        Text(
+                            text = "$streakDays 天",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "保持节奏",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.tertiaryLabel
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.lg))
+
+        // ===== 刷题热力图（8 / 16 / 32 周） =====
+        SectionHeader("刷题热力图")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            listOf(8, 16, 32).forEach { w ->
+                FilterChip(
+                    selected = heatWeeks == w,
+                    onClick = { heatWeeks = w },
+                    label = { Text("$w 周", style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        GlassCard(contentPadding = Spacing.sm) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val heatCells = remember(heatRows) {
+                    heatRows.map { rowCells ->
+                        rowCells.map { cell ->
+                            com.example.ui.components.HeatmapCell(
+                                dateKey = cell.dateKey,
+                                dayOfMonth = cell.dayOfMonth,
+                                month = cell.month,
+                                year = cell.year,
+                                level = when {
+                                    cell.inFuture -> 0
+                                    cell.attempts <= 0 -> 0
+                                    cell.attempts == 1 -> 1
+                                    cell.attempts <= 3 -> 2
+                                    else -> 3
+                                },
+                                inFuture = cell.inFuture,
+                            )
+                        }
+                    }
+                }
+                com.example.ui.components.CalendarHeatmap(rows = heatCells)
+                Spacer(Modifier.height(Spacing.xxs))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    com.example.ui.components.HeatmapLegend()
+                }
+            }
         }
 
         Spacer(Modifier.height(Spacing.lg))

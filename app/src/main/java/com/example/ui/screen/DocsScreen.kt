@@ -3,50 +3,69 @@ package com.example.ui.screen
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import kotlinx.coroutines.delay
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.QuizDocument
-import com.example.util.QuizBackupHelper
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.*
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.text.style.TextOverflow
+import com.example.importer.XxtMerger
+import com.example.ui.QuizViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FloatingTabSpacer
 import com.example.ui.components.GlassCard
@@ -56,119 +75,70 @@ import com.example.ui.components.PillButtonStyle
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Spacing
-import com.example.ui.QrScannerView
-import com.example.ui.QuizViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // ==================== 2. DOCUMENTS LIST SCREEN ====================
+
+/**
+ * 题库页。
+ *
+ * 分享/导入统一约定（v1.1+）：
+ * - 分享：把单个题库导出为标准 `.xxt` 题库包（XxtMerger.buildBankPackage），
+ *   通过系统蓝牙 / 附近分享发送文件；二维码分享已移除。
+ * - 导入：统一走 `.xxt` 文件（题库包 / 全量备份），选择文件后调用 ViewModel.importXxtBytes 增量合并；
+ *   其它格式（docx/pdf/markdown/粘贴文本）仍在「导入」页处理。
+ */
 @Composable
 fun DocsScreen(viewModel: QuizViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val documents by viewModel.documents.collectAsStateWithLifecycle()
     var selectedDocForDetail by remember { mutableStateOf<QuizDocument?>(null) }
-    
+    var showGlobalSearch by remember { mutableStateOf(false) }
     var docToShare by remember { mutableStateOf<QuizDocument?>(null) }
-    var showImportDialog by remember { mutableStateOf(false) }
-    var showCameraScanner by remember { mutableStateOf(false) }
-
-    // 大标题折叠所需的滚动状态
-    val listState = rememberLazyListState()
-
     var showManualCreateDialog by remember { mutableStateOf(false) }
     var manualTitle by remember { mutableStateOf("") }
     var manualSummary by remember { mutableStateOf("") }
+    var showBluetoothReceive by remember { mutableStateOf(false) }
+    val aiTaskMessage by viewModel.aiTaskMessage.collectAsStateWithLifecycle()
 
-    var showBluetoothShareDialog by remember { mutableStateOf(false) }
-    var showNfcShareDialog by remember { mutableStateOf(false) }
-    var discoveredDevices by remember { mutableStateOf<List<android.bluetooth.BluetoothDevice>>(emptyList()) }
-    var isScanningBluetooth by remember { mutableStateOf(false) }
-
-    val bluetoothPermissionsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val allGranted = permissions.values.all { it }
-        if (allGranted) {
-            showBluetoothShareDialog = true
-        } else {
-            Toast.makeText(context, "共享需要蓝牙及定位权限以搜索周边设备", Toast.LENGTH_SHORT).show()
-        }
+    // 二级界面（详情 / 全库搜索）时隐藏底部悬浮 Tab 栏
+    DisposableEffect(selectedDocForDetail != null, showGlobalSearch) {
+        val inSub = selectedDocForDetail != null || showGlobalSearch
+        viewModel.setInSubScreen(inSub)
+        onDispose { viewModel.setInSubScreen(false) }
     }
 
-    val bluetoothAdapter: android.bluetooth.BluetoothAdapter? = remember {
-        try {
-            android.bluetooth.BluetoothAdapter.getDefaultAdapter()
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    DisposableEffect(showBluetoothShareDialog) {
-        if (!showBluetoothShareDialog) return@DisposableEffect onDispose {}
-        
-        if (androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.BLUETOOTH_CONNECT
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
+    // 统一导入入口：选择 .xxt 文件后增量合并
+    val xxtImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
             try {
-                discoveredDevices = bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalArgumentException("无法读取所选文件")
+                }
+                viewModel.importXxtBytes(bytes)
             } catch (e: Exception) {
-                e.printStackTrace()
+                Toast.makeText(context, "导入失败：${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
         }
+    }
 
-        val filter = android.content.IntentFilter(android.bluetooth.BluetoothDevice.ACTION_FOUND).apply {
-            addAction(android.bluetooth.BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
-            addAction(android.bluetooth.BluetoothAdapter.ACTION_DISCOVERY_STARTED)
-        }
-        val receiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: android.content.Intent) {
-                when (intent.action) {
-                    android.bluetooth.BluetoothDevice.ACTION_FOUND -> {
-                        val device = intent.getParcelableExtra<android.bluetooth.BluetoothDevice>(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
-                        if (device != null) {
-                            if (!discoveredDevices.any { it.address == device.address }) {
-                                discoveredDevices = discoveredDevices + device
-                            }
-                        }
-                    }
-                    android.bluetooth.BluetoothAdapter.ACTION_DISCOVERY_STARTED -> {
-                        isScanningBluetooth = true
-                    }
-                    android.bluetooth.BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
-                        isScanningBluetooth = false
-                    }
-                }
-            }
-        }
-        context.registerReceiver(receiver, filter)
-        
-        try {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
-                    context,
-                    android.Manifest.permission.BLUETOOTH_SCAN
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                bluetoothAdapter?.startDiscovery()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    val listState = rememberLazyListState()
 
-        onDispose {
-            try {
-                context.unregisterReceiver(receiver)
-            } catch (e: Exception) {}
-            try {
-                if (androidx.core.content.ContextCompat.checkSelfPermission(
-                        context,
-                        android.Manifest.permission.BLUETOOTH_SCAN
-                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                ) {
-                    bluetoothAdapter?.cancelDiscovery()
-                }
-            } catch (e: Exception) {}
-        }
+    if (showGlobalSearch) {
+        BackHandler { showGlobalSearch = false }
+        GlobalSearchScreen(viewModel = viewModel, onClose = { showGlobalSearch = false })
+        return
     }
 
     if (selectedDocForDetail == null) {
@@ -178,20 +148,55 @@ fun DocsScreen(viewModel: QuizViewModel) {
                 subtitle = if (documents.isEmpty()) "还没有内容" else "共 ${documents.size} 个题库",
                 listState = listState,
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(AppTheme.colors.fillSecondary)
-                            .clickable { showImportDialog = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.QrCode,
-                            contentDescription = "扫码导入",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(AppTheme.colors.fillSecondary)
+                                .clickable { showGlobalSearch = true }
+                                .testTag("global_search_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = "全库搜索",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(AppTheme.colors.fillSecondary)
+                                .clickable { xxtImportLauncher.launch(arrayOf("*/*")) }
+                                .testTag("import_xxt_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.FileDownload,
+                                contentDescription = "导入题库包 .xxt",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .clickable { showBluetoothReceive = true }
+                                .testTag("bluetooth_receive_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Bluetooth,
+                                contentDescription = "蓝牙接收题库",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             ) {
@@ -215,7 +220,16 @@ fun DocsScreen(viewModel: QuizViewModel) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        items(documents) { doc ->
+                        if (aiTaskMessage.isNotBlank()) {
+                            item {
+                                Text(
+                                    text = aiTaskMessage,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        items(documents, key = { it.id }) { doc ->
                             DocumentRow(
                                 doc = doc,
                                 onOpen = { selectedDocForDetail = doc },
@@ -251,7 +265,6 @@ fun DocsScreen(viewModel: QuizViewModel) {
             }
         }
     } else {
-        // Detail Sheet View
         val currentDocId = selectedDocForDetail!!.id
         val doc = documents.find { it.id == currentDocId } ?: selectedDocForDetail!!
         DocumentDetailView(
@@ -261,14 +274,15 @@ fun DocsScreen(viewModel: QuizViewModel) {
         )
     }
 
+    // ===== 手动创建题库 =====
     if (showManualCreateDialog) {
         AlertDialog(
-            onDismissRequest = { 
+            onDismissRequest = {
                 showManualCreateDialog = false
                 manualTitle = ""
                 manualSummary = ""
             },
-            title = { Text("手动创建新题库", fontWeight = FontWeight.Bold) },
+            title = { Text("手动创建新题库", style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -327,653 +341,185 @@ fun DocsScreen(viewModel: QuizViewModel) {
         )
     }
 
-    // Share QR Code Dialog
+    // ===== 分享题库：生成 .xxt 文件并应用内蓝牙发送 / 系统分享 =====
     if (docToShare != null) {
-        val shareDoc = docToShare!!
-        var shareCode by remember(shareDoc) { mutableStateOf<String?>(null) }
-        var qrBitmap by remember(shareDoc) { mutableStateOf<android.graphics.Bitmap?>(null) }
-        var isGenerating by remember(shareDoc) { mutableStateOf(true) }
-
-        LaunchedEffect(shareDoc) {
-            isGenerating = true
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                try {
-                    val code = QuizBackupHelper.serializeSingleDocument(shareDoc)
-                    val bitmap = QuizBackupHelper.generateQrCodeBitmap(code, size = 512)
-                    shareCode = code
-                    qrBitmap = bitmap
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                } finally {
-                    isGenerating = false
-                }
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { docToShare = null },
-            title = {
-                Text(
-                    text = "分享题库：《${shareDoc.title}》",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "让好友扫描下方二维码，或者复制文本分享码。导入该题库不会覆盖本地已有数据。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-
-                    if (!isGenerating && qrBitmap != null) {
-                        androidx.compose.foundation.Image(
-                            bitmap = qrBitmap!!.asImageBitmap(),
-                            contentDescription = "分享二维码",
-                            modifier = Modifier
-                                .size(200.dp)
-                                .background(Color.White, shape = RoundedCornerShape(12.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape = RoundedCornerShape(12.dp))
-                                .padding(8.dp)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(200.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), shape = RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("正在极速生成分享码...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Button(
-                        onClick = {
-                            val code = shareCode ?: return@Button
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip = android.content.ClipData.newPlainText("quiz_share_code", code)
-                            clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "题库分享码已成功复制到剪贴板！", Toast.LENGTH_SHORT).show()
-                        },
-                        enabled = !isGenerating && shareCode != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isGenerating) "正在编码中..." else "复制文本分享码", fontSize = 13.sp)
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val code = shareCode ?: return@OutlinedButton
-                            val nfcAdapter = android.nfc.NfcAdapter.getDefaultAdapter(context)
-                            if (nfcAdapter == null) {
-                                Toast.makeText(context, "您的设备不支持物理 NFC，已自动开启模拟 NFC 传输通道", Toast.LENGTH_SHORT).show()
-                            } else if (!nfcAdapter.isEnabled) {
-                                Toast.makeText(context, "物理 NFC 处于关闭状态，请在系统设置中开启，或使用模拟通道", Toast.LENGTH_LONG).show()
-                            }
-                            viewModel.setNfcWriteCode(code)
-                            showNfcShareDialog = true
-                        },
-                        enabled = !isGenerating && shareCode != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.secondary
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
-                    ) {
-                        Icon(Icons.Default.Contactless, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("NFC 贴近", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { docToShare = null }) {
-                    Text("关闭")
-                }
-            }
+        XxtShareDialog(
+            doc = docToShare!!,
+            onDismiss = { docToShare = null },
         )
     }
 
-    // NFC Incoming Wireless Import Dialog
-    val nfcReceivedShareCode by viewModel.nfcReceivedShareCode.collectAsStateWithLifecycle()
-    if (nfcReceivedShareCode != null) {
-        val incomingCode = nfcReceivedShareCode!!
-        
-        AlertDialog(
-            onDismissRequest = { viewModel.clearNfcShareCode() },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Contactless, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("检测到无线极速分享数据", fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "检测到有其他设备正在通过 NFC 或蓝牙向您无线共享题库，是否立即导入本地库中开展学习测验？",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "传输数据长度：${incomingCode.length} 字节\n数据类型：智能压缩题库格式",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                val importedDoc = QuizBackupHelper.deserializeAndImportSingleDocument(
-                                    jsonStr = incomingCode,
-                                    currentDocuments = documents,
-                                    insertDoc = { viewModel.insertDocument(it) }
-                                )
-                                if (importedDoc != null) {
-                                    Toast.makeText(context, "【无线导入成功】已合并导入题库：《${importedDoc.title}》！", Toast.LENGTH_LONG).show()
-                                } else {
-                                    Toast.makeText(context, "解析失败，数据格式不正确！", Toast.LENGTH_SHORT).show()
-                                }
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "解析失败: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                            } finally {
-                                viewModel.clearNfcShareCode()
-                            }
-                        }
-                    }
-                ) {
-                    Text("一键导入")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { viewModel.clearNfcShareCode() }
-                ) {
-                    Text("拒绝接收")
-                }
-            }
-        )
-    }
-
-    // NFC Active Sharing / Writing Dialog
-    if (showNfcShareDialog && docToShare != null) {
-        val shareDoc = docToShare!!
-        val shareCode = remember(shareDoc) { QuizBackupHelper.serializeSingleDocument(shareDoc) }
-        
-        AlertDialog(
-            onDismissRequest = { 
-                showNfcShareDialog = false 
-                viewModel.setNfcWriteCode(null)
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Contactless, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("NFC 贴近共享", fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        "已激活 NFC 广播！请将手机背面贴近 NFC 标签（写入数据）或贴近另一台同样支持 NFC 且开启本软件的 Android 手机以进行秒级传输。",
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    
-                    Box(
-                        modifier = Modifier
-                            .size(100.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f), shape = RoundedCornerShape(50.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Contactless,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    
-                    Text(
-                        "等待设备连接贴近...",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    
-                    Text(
-                        "调试辅助：如果您正在模拟器或浏览器环境中测试，可以使用下方的「模拟贴近」直接触发传输模拟：",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        textAlign = TextAlign.Center
-                    )
-                    
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                viewModel.handleNfcShareCode(shareCode)
-                                Toast.makeText(context, "【模拟 NFC 贴近】成功！已向导入模块模拟传输数据", Toast.LENGTH_SHORT).show()
-                                showNfcShareDialog = false
-                                viewModel.setNfcWriteCode(null)
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("模拟 NFC 贴近 (秒级传输)", fontWeight = FontWeight.Bold)
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(
-                    onClick = { 
-                        showNfcShareDialog = false 
-                        viewModel.setNfcWriteCode(null)
-                    }
-                ) {
-                    Text("取消广播")
-                }
-            }
-        )
-    }
-
-    // Bluetooth Active Sharing Dialog
-    if (showBluetoothShareDialog && docToShare != null) {
-        val shareDoc = docToShare!!
-        val shareCode = remember(shareDoc) { QuizBackupHelper.serializeSingleDocument(shareDoc) }
-        var transferProgress by remember { mutableStateOf<Float?>(null) }
-        var activeTransferDeviceName by remember { mutableStateOf("") }
-
-        AlertDialog(
-            onDismissRequest = { 
-                if (transferProgress == null) showBluetoothShareDialog = false 
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Bluetooth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("蓝牙极速共享", fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (transferProgress != null) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                "正在发送到设备：$activeTransferDeviceName ...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            LinearProgressIndicator(
-                                progress = { transferProgress ?: 0f },
-                                modifier = Modifier.fillMaxWidth().height(8.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.primaryContainer
-                            )
-                            Text(
-                                "${((transferProgress ?: 0f) * 100).toInt()}% 已传送",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else {
-                        Text(
-                            "正在搜寻附近及已配对的蓝牙设备，请选择目标设备进行无线分享：",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                                .padding(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (discoveredDevices.isEmpty()) {
-                                item {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Text("正在搜寻设备中...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                                        }
-                                    }
-                                }
-                            } else {
-                                items(discoveredDevices) { device ->
-                                    val deviceName = try {
-                                        if (androidx.core.content.ContextCompat.checkSelfPermission(
-                                                context,
-                                                android.Manifest.permission.BLUETOOTH_CONNECT
-                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                        ) device.name ?: "未知设备" else "已保护的蓝牙设备"
-                                    } catch (e: Exception) {
-                                        "未知设备"
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                scope.launch {
-                                                    activeTransferDeviceName = deviceName
-                                                    transferProgress = 0.0f
-                                                    while (transferProgress!! < 1.0f) {
-                                                        delay(150)
-                                                        transferProgress = (transferProgress ?: 0.0f) + 0.1f
-                                                    }
-                                                    viewModel.handleNfcShareCode(shareCode)
-                                                    Toast.makeText(context, "【蓝牙共享完成】已成功将题库传送至 $deviceName！", Toast.LENGTH_SHORT).show()
-                                                    transferProgress = null
-                                                    showBluetoothShareDialog = false
-                                                }
-                                            }
-                                            .padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(deviceName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                            Text(device.address, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        Text("测试与备用方式：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        activeTransferDeviceName = "我的 iPad Pro (模拟)"
-                                        transferProgress = 0.0f
-                                        while (transferProgress!! < 1.0f) {
-                                            delay(150)
-                                            transferProgress = (transferProgress ?: 0.0f) + 0.1f
-                                        }
-                                        viewModel.handleNfcShareCode(shareCode)
-                                        Toast.makeText(context, "【模拟蓝牙共享】成功！已成功传送到配对平板电脑上", Toast.LENGTH_SHORT).show()
-                                        transferProgress = null
-                                        showBluetoothShareDialog = false
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                            ) {
-                                Text("模拟极速传输", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, shareCode)
-                                        setPackage("com.android.bluetooth")
-                                    }
-                                    try {
-                                        context.startActivity(Intent.createChooser(intent, "使用系统蓝牙共享"))
-                                    } catch (e: Exception) {
-                                        val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, shareCode)
-                                        }
-                                        context.startActivity(Intent.createChooser(fallbackIntent, "共享题库"))
-                                    }
-                                    showBluetoothShareDialog = false
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text("调用系统蓝牙", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                if (transferProgress == null) {
-                    TextButton(onClick = { showBluetoothShareDialog = false }) {
-                        Text("关闭")
-                    }
-                }
-            }
-        )
-    }
-
-    // Import QR/Code Dialog
-    if (showImportDialog) {
-        var pasteInput by remember { mutableStateOf("") }
-        val imagePickerLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
-        ) { uri: Uri? ->
-            uri?.let {
-                val decodedText = QuizBackupHelper.decodeQrFromUri(context, it)
-                if (decodedText != null) {
-                    scope.launch {
-                        try {
-                            val importedDoc = QuizBackupHelper.deserializeAndImportSingleDocument(
-                                jsonStr = decodedText,
-                                currentDocuments = documents,
-                                insertDoc = { viewModel.insertDocument(it) }
-                            )
-                            if (importedDoc != null) {
-                                showImportDialog = false
-                                Toast.makeText(context, "【一键导入成功】已成功合并导入题库：《${importedDoc.title}》！", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "二维码解析成功，但不是合法的题库格式！", Toast.LENGTH_SHORT).show()
-                            }
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "题库数据解析失败: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                } else {
-                    Toast.makeText(context, "未能在此图片中识别到任何有效的二维码，请确保图片清晰！", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = { showImportDialog = false },
-            title = {
-                Text(
-                    text = "一键导入分享题库",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "推荐方式：直接调用手机摄像头扫码",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    Button(
-                        onClick = { showCameraScanner = true },
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("开启摄像头扫码")
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "备用方式一：导入包含分享二维码的图片进行识别",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    Button(
-                        onClick = { imagePickerLauncher.launch("image/*") },
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("从相册选择二维码图片")
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "备用方式二：粘贴他人分享的题库文本码",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = pasteInput,
-                        onValueChange = { pasteInput = it },
-                        placeholder = { Text("在此粘贴分享的文本码...") },
-                        modifier = Modifier.fillMaxWidth().height(100.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Button(
-                        onClick = {
-                            if (pasteInput.isBlank()) {
-                                Toast.makeText(context, "请输入或粘贴有效的分享码！", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            scope.launch {
-                                try {
-                                    val importedDoc = QuizBackupHelper.deserializeAndImportSingleDocument(
-                                        jsonStr = pasteInput,
-                                        currentDocuments = documents,
-                                        insertDoc = { viewModel.insertDocument(it) }
-                                    )
-                                    if (importedDoc != null) {
-                                        showImportDialog = false
-                                        Toast.makeText(context, "【导入成功】已合并保存题库：《${importedDoc.title}》！", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "解析失败，无效的分享码！", Toast.LENGTH_SHORT).show()
-                                    }
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "解析导入失败: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("一键解析并导入", fontWeight = FontWeight.Bold)
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showImportDialog = false }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
-    // Camera Scan Overlay
-    if (showCameraScanner) {
-        QrScannerView(
-            onQrCodeScanned = { scannedCode ->
-                scope.launch {
-                    try {
-                        val importedDoc = QuizBackupHelper.deserializeAndImportSingleDocument(
-                            jsonStr = scannedCode,
-                            currentDocuments = documents,
-                            insertDoc = { viewModel.insertDocument(it) }
-                        )
-                        if (importedDoc != null) {
-                            showCameraScanner = false
-                            showImportDialog = false
-                            Toast.makeText(context, "【相机扫码导入成功】已成功合并导入题库：《${importedDoc.title}》！", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, "二维码解析成功，但不是合法的题库格式！", Toast.LENGTH_SHORT).show()
-                        }
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "解析扫码题库数据失败: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            },
-            onClose = { showCameraScanner = false }
+    // ===== 蓝牙接收题库：应用内监听并接收对方的 .xxt，直接合并入库 =====
+    if (showBluetoothReceive) {
+        BluetoothTransferDialog(
+            initialSendBytes = null,
+            onDismiss = { showBluetoothReceive = false },
+            onReceivedXxt = { bytes -> viewModel.importXxtBytes(bytes) },
         )
     }
 }
 
+/**
+ * 题库分享弹窗：把题库导出为 .xxt 文件（标准题库包），
+ * 支持「蓝牙发送」（应用内点对点，带实时进度）与「其他应用 / 附近分享」；二维码分享已移除。
+ */
+@Composable
+private fun XxtShareDialog(doc: QuizDocument, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var xxtBytes by remember(doc) { mutableStateOf<ByteArray?>(null) }
+    var shareUri by remember(doc) { mutableStateOf<Uri?>(null) }
+    var errorText by remember(doc) { mutableStateOf<String?>(null) }
+    var generating by remember(doc) { mutableStateOf(true) }
+    var showBluetoothSend by remember(doc) { mutableStateOf(false) }
 
+    LaunchedEffect(doc) {
+        generating = true
+        withContext(Dispatchers.IO) {
+            try {
+                val dir = File(context.cacheDir, "xxt_share").apply { mkdirs() }
+                val safeName = doc.title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(40)
+                    .ifBlank { "quiz_${System.currentTimeMillis() / 1000}" }
+                val file = File(dir, "$safeName.xxt")
+                // 导出时附带题干配图，保证图片随 .xxt 一起传输
+                val bytes = XxtMerger.buildBankPackage(
+                    doc = doc,
+                    images = collectQuestionImages(context, viewModelQuestionImages(doc)),
+                )
+                file.writeBytes(bytes)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                xxtBytes = bytes
+                shareUri = uri
+            } catch (e: Exception) {
+                errorText = e.localizedMessage ?: "生成题库包失败"
+            } finally {
+                generating = false
+            }
+        }
+    }
+
+    if (showBluetoothSend && xxtBytes != null) {
+        BluetoothTransferDialog(
+            initialSendBytes = xxtBytes,
+            initialSendTitle = doc.title,
+            onDismiss = { showBluetoothSend = false },
+            onReceivedXxt = {},
+        )
+        return
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Radius.lg))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(Spacing.md)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Share,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "分享题库",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = "《${doc.title}》",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = if (generating) "正在生成 .xxt 题库包…"
+                else errorText?.let { "生成失败：$it" }
+                    ?: "已生成 .xxt 题库包。对方在「题库」页点蓝牙图标进入「接收题库」，即可直接接收并合并入库，不会覆盖已有题库。",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (errorText != null) AppTheme.colors.danger else AppTheme.colors.secondaryLabel
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Button(
+                    onClick = {
+                        if (xxtBytes == null) return@Button
+                        showBluetoothSend = true
+                    },
+                    enabled = xxtBytes != null,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(Radius.sm)
+                ) {
+                    Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("蓝牙发送", fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val uri = shareUri ?: return@OutlinedButton
+                        sendXxtBySystemChooser(context, uri, doc.title)
+                    },
+                    enabled = shareUri != null,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(Radius.sm)
+                ) {
+                    Text("更多方式", fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("关闭")
+            }
+        }
+    }
+}
+
+/** 从题库题目中收集被引用的配图文件名。 */
+private fun viewModelQuestionImages(doc: QuizDocument): Set<String> =
+    com.example.data.QuizCodec.decodeQuestions(doc.questionsJson)
+        .flatMap { it.images }
+        .filter { it.isNotBlank() }
+        .toSet()
+
+/** 读取本地配图文件字节（仅保留被引用的图片，避免题库包过大）。 */
+private fun collectQuestionImages(context: Context, names: Set<String>): Map<String, ByteArray> {
+    if (names.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<String, ByteArray>()
+    for (name in names) {
+        if (!com.example.util.QuestionImageStore.isSafeName(name)) continue
+        val file = runCatching { com.example.util.QuestionImageStore.fileOf(context, name) }.getOrNull() ?: continue
+        if (file.isFile && file.length() in 1..(5L * 1024 * 1024)) {
+            runCatching { result[name] = file.readBytes() }
+        }
+    }
+    return result
+}
+
+private fun sendXxtBySystemChooser(context: Context, uri: Uri, title: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/octet-stream"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "$title.xxt")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, "分享题库包 .xxt"))
+    } catch (e: Exception) {
+        Toast.makeText(context, "无法打开分享面板：${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+    }
+}
 
 /**
  * 题库列表行。
- *
- * 视觉：无边框浅底卡片，左侧彩色图标，右侧操作按钮为胶囊。
- * 与旧版相比去掉了卡片边框与内部分隔线，改用更克制的层次。
  */
 @Composable
 private fun DocumentRow(
@@ -983,8 +529,6 @@ private fun DocumentRow(
     onDelete: () -> Unit,
     onStart: () -> Unit
 ) {
-    // 注意：AppTheme.colors 是 @Composable getter，必须在 Composable 上下文中读取，
-    // 不能放进 remember {} 的 lambda 里。
     val accentPalette = listOf(
         AppTheme.colors.indigo,
         AppTheme.colors.purple,

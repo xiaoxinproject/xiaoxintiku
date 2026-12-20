@@ -18,6 +18,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.paddle.ocr.engine.OCREngine
 import com.paddle.ocr.engine.OCREngineResult
+import com.paddle.ocr.model.DetPostProcessConfig
 import com.paddle.ocr.model.OCRRunResult
 import com.paddle.ocr.model.OCRError
 import kotlinx.coroutines.Dispatchers
@@ -58,11 +59,21 @@ class PaddleOCR private constructor(
             detModelAssetPath: String,
             recModelAssetPath: String,
             recConfigAssetPath: String,
+            detConfigAssetPath: String = "models/det/inference.yml",
         ): PaddleOCR {
             val appContext = context.applicationContext
             return withContext(Dispatchers.IO) {
+                // 检测阈值优先采用模型自带的 inference.yml（官方实测值），
+                // 缺失时才回退到 config 里的缺省值。
+                val detCfg = DetPostProcessConfig.parse(appContext, detConfigAssetPath)
+                val effConfig = config.copy(
+                    detThresh = detCfg.thresh,
+                    detBoxThresh = detCfg.boxThresh,
+                    detUnclipRatio = detCfg.unclipRatio,
+                    detMaxCandidates = detCfg.maxCandidates,
+                )
                 val engine = OCREngine(
-                    appContext, config, engineConfig,
+                    appContext, effConfig, engineConfig,
                     detModelAsset = detModelAssetPath,
                     recModelAsset = recModelAssetPath,
                     recConfigAsset = recConfigAssetPath,

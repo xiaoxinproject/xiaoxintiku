@@ -31,19 +31,17 @@ object RecPreprocessor {
     private const val MAX_IMG_W = 3200
 
     fun preprocessBatch(crops: List<Mat>): RecPreprocessResult {
-        // Convert BGR to RGB and resize to fixed height while preserving aspect ratio
+        // 官方 rec 模型 inference.yml 的预处理是 img_mode: BGR，
+        // 参考实现（RapidOCR / CrnnNet）也直接把 BGR 裁片归一化后送入模型，不做通道转换。
+        // 旧实现把 BGR 转成了 RGB，会让带颜色的字（红笔批注、蓝黑墨水）置信度下降。
         val resizedMats = mutableListOf<Mat>()
         for (crop in crops) {
-            // Convert BGR to RGB (model expects RGB input)
-            val rgb = Mat()
-            Imgproc.cvtColor(crop, rgb, Imgproc.COLOR_BGR2RGB)
-            val h = rgb.rows()
-            val w = rgb.cols()
+            val h = crop.rows()
+            val w = crop.cols()
             val aspectRatio = if (h > 0) w.toDouble() / h else 1.0
-            val newW = ceil(FIXED_HEIGHT * aspectRatio).toInt().coerceAtMost(MAX_IMG_W)
+            val newW = ceil(FIXED_HEIGHT * aspectRatio).toInt().coerceIn(1, MAX_IMG_W)
             val dst = Mat()
-            Imgproc.resize(rgb, dst, Size(newW.toDouble(), FIXED_HEIGHT.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
-            rgb.release()
+            Imgproc.resize(crop, dst, Size(newW.toDouble(), FIXED_HEIGHT.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
             resizedMats.add(dst)
         }
 

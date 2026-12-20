@@ -52,7 +52,13 @@ data class AiProviderConfig(
     val baseUrl: String = "",
     val apiKey: String = "",
     val model: String = "",
-    val isBuiltIn: Boolean = false
+    val isBuiltIn: Boolean = false,
+    /** 模型单价（元 / 百万 token）：输入未命中缓存。null 表示未自定义，回退全局默认/内置默认 */
+    val priceInputMissPerMillion: Double? = null,
+    /** 模型单价（元 / 百万 token）：输入命中缓存 */
+    val priceInputHitPerMillion: Double? = null,
+    /** 模型单价（元 / 百万 token）：输出 */
+    val priceOutputPerMillion: Double? = null,
 ) {
     /** 协议对外的模型名默认值 */
     val effectiveBaseUrl: String
@@ -193,10 +199,12 @@ object ProviderRepository {
         val all = getAll(context)
         val target = all.firstOrNull { it.id == id } ?: return false
         if (target.isBuiltIn) return false
-        save(context, all.filterNot { it.id == id })
+        val wasActive = prefs(context).getString(KEY_ACTIVE, null) == id
+        val remaining = all.filterNot { it.id == id }
+        save(context, remaining)
         // 若删除的是当前激活项，回退到第一个
-        if (getActiveId(context) == id) {
-            getAll(context).firstOrNull()?.let { setActiveId(context, it.id) }
+        if (wasActive) {
+            remaining.firstOrNull()?.let { setActiveId(context, it.id) }
         }
         return true
     }

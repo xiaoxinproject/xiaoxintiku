@@ -1,0 +1,7 @@
+{
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "changelog": "统一 .xxt v2 云备份（含配图与四态标记、SHA-256 校验）；WorkManager 后台自动同步；Markdown 表格与 LaTeX 公式渲染升级；jsDelivr/Gitee/GitHub Raw 多源更新检查；DeepSeek 余额查询与 reasoning_content 流式思考回调。",
+  "downloadUrl": "https://github.com/xiaoxinproject/xiaoxintiku/releases/tag/v1.2.0",
+  "force": false
+}

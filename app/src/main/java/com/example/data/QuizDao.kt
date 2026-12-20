@@ -14,6 +14,12 @@ interface QuizDao {
     @Query("SELECT * FROM quiz_documents WHERE id = :id")
     suspend fun getDocumentById(id: Int): QuizDocument?
 
+    @Query("SELECT * FROM quiz_documents ORDER BY createdAt DESC")
+    suspend fun getAllDocumentsOnce(): List<QuizDocument>
+
+    @Query("SELECT * FROM quiz_attempts ORDER BY completedAt DESC")
+    suspend fun getAllAttemptsOnce(): List<QuizAttempt>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDocument(document: QuizDocument): Long
 

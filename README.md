@@ -13,6 +13,7 @@
 - 扫描版 PDF（无文字层）自动渲染为图片并走本地 OCR 识别
 - AI 自动生成 **Markdown 内容总结**，并按文档知识点设计多样化题目
 - 题目数量由 AI 根据文档实际信息量自适应决定（知识点密的文档多出，简略的少出）
+- **增强 Markdown 与公式渲染**：文档详情摘要支持 GFM 表格（横向滚动与线框）、代码块、引用块、**加粗** / *斜体* / `行内代码`，以及行内/行间 LaTeX 数学公式的可读化渲染。
 
 ### 🎯 四种题型
 | 题型 | 说明 |
@@ -52,6 +53,9 @@
 ### 📤 分享与同步
 - **蓝牙分享**
 - **WebDAV 云同步**：支持坚果云等 WebDAV 服务，一键备份 / 恢复，增量合并导入
+- **统一 `.xxt` v2 云备份容器**：WebDAV 同步已从纯 JSON 切换为 `.xxt` 容器，完整包含题库、作答记录、配图及四态题目标记（已掌握 / 收藏 / 重点 / 斩题），并在 `manifest.json` 中记录应用/数据库版本与 SHA-256 校验值；恢复时自动兼容旧版 `xiaoxin_quiz_backup.json`。
+- **后台自动同步（WorkManager）**：定期自动备份交由 Android WorkManager 调度，仅在联网时执行并支持失败指数退避重试，切后台或锁屏不影响同步任务。
+- **多源更新检查**：内置 jsDelivr / Gitee / GitHub Raw 多源 `update.json` 回退检查，提升国内网络环境下的稳定性。
 - **PDF 导出**：导出原题 PDF 或带成绩的学习报告
 
 ### 🎨 现代风格 UI
@@ -165,6 +169,8 @@ cd xiaoxintiku
 2. 选择服务商（如坚果云）并填写地址、账号、应用密码
 3. 点 **备份** 上传，点 **恢复** 下载并增量合并
 4. 适合多设备同步或换机迁移
+5. 备份统一使用 `.xxt` v2 容器（含配图与四态标记、SHA-256 校验）；云端仅有旧版 `xiaoxin_quiz_backup.json` 时自动回退读取
+6. 可开启 **定期自动同步**（1 / 6 / 12 / 24 小时），由 WorkManager 后台调度，仅联网时执行、失败自动重试
 
 ---
 
@@ -179,6 +185,8 @@ cd xiaoxintiku
 | 二维码 | ZXing |
 | 本地 OCR | ML Kit 中文识别 + PaddleOCR PP-OCRv6（ONNX Runtime + OpenCV） |
 | 图像处理 | Android PdfRenderer · Bitmap |
+| 后台任务 | WorkManager (`androidx.work:work-runtime-ktx`) — 后台定时 WebDAV 同步与重试队列 |
+| AI 扩展能力 | SSE `reasoning_content` 流式思考回调、DeepSeek 官方 `/user/balance` 余额查询与费用核对辅助、前缀缓存友好系统提示词工具 |
 | 最小 SDK | 26（Android 8.0） |
 | 目标 SDK | 36 |
 
@@ -241,6 +249,9 @@ xiaoxintiku/
 #   STORE_PASSWORD=你的store密码
 #   KEY_PASSWORD=你的key密码
 ./gradlew :app:assembleRelease
+
+# 运行单元测试
+./gradlew test
 ```
 
 > 未提供上传密钥时，Release 构建会自动回退到 debug 签名，便于本地安装验证；正式发布请使用真实上传密钥。

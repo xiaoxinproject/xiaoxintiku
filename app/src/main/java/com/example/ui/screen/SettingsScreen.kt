@@ -91,6 +91,7 @@ import com.example.util.AiProviderConfig
 import com.example.util.AiSettings
 import com.example.util.QuizBackupHelper
 import com.example.util.WebDavClient
+import com.example.sync.WebDavSyncScheduler
 import com.example.util.WebDavSyncSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1292,25 +1293,21 @@ private fun WebDavSection(viewModel: QuizViewModel) {
                         syncing = true
                         scope.launch {
                             val currentDocs = viewModel.documents.value
-                            val currentAttempts = viewModel.attempts.value
-                            val currentMastered = viewModel.masteredQuestions.value
-                            val payload = withContext(Dispatchers.Default) {
-                                QuizBackupHelper.serializeBackup(currentDocs, currentAttempts, currentMastered)
-                            }
-                            val result = WebDavClient.uploadBackupSuspend(
+                            val archiveBytes = viewModel.buildXxtBackupBytes()
+                            val result = WebDavClient.uploadXxtBackupSuspend(
                                 serverUrl = url,
                                 username = user,
                                 password = pass,
-                                jsonContent = payload
+                                archiveBytes = archiveBytes
                             )
                             syncing = false
                             result.fold(
                                 onSuccess = {
                                     WebDavSyncSettings.recordSyncResult(
-                                        context, true, "已备份 ${currentDocs.size} 个题库"
+                                        context, true, "已备份 ${currentDocs.size} 个题库（.xxt）"
                                     )
                                     refreshSyncMeta()
-                                    Toast.makeText(context, "已备份至云端", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "已备份 .xxt 至云端", Toast.LENGTH_SHORT).show()
                                 },
                                 onFailure = { err ->
                                     val msg = err.message ?: "未知错误"
@@ -1338,47 +1335,47 @@ private fun WebDavSection(viewModel: QuizViewModel) {
                         WebDavSyncSettings.saveCredentials(context, presetIdx, url, user, pass)
                         syncing = true
                         scope.launch {
-                            val result = WebDavClient.downloadBackupSuspend(
+                            val result = WebDavClient.downloadXxtOrLegacyBackupSuspend(
                                 serverUrl = url,
                                 username = user,
                                 password = pass
                             )
                             result.fold(
-                                onSuccess = { json ->
-                                    if (json == null) {
+                                onSuccess = { payload ->
+                                    if (payload == null) {
                                         syncing = false
                                         Toast.makeText(context, "云端没有备份", Toast.LENGTH_LONG).show()
                                     } else {
                                         try {
-                                            val currentDocs = viewModel.documents.value
-                                            val mergeResult = withContext(Dispatchers.IO) {
-                                                QuizBackupHelper.deserializeAndMerge(
-                                                    jsonStr = json,
-                                                    currentDocuments = currentDocs,
-                                                    insertDoc = { viewModel.insertDocument(it) },
-                                                    insertAttempt = { viewModel.insertAttempt(it) },
-                                                    onMasteredKeysMerged = { keys ->
-                                                        keys.forEach { viewModel.setQuestionMastered(it, true) }
+                                            val summaryMsg = when (payload) {
+                                                is WebDavClient.BackupPayload.Xxt -> {
+                                                    viewModel.importXxtBytesSuspend(payload.bytes)
+                                                }
+                                                is WebDavClient.BackupPayload.LegacyJson -> {
+                                                    val currentDocs = viewModel.documents.value
+                                                    val mergeResult = withContext(Dispatchers.IO) {
+                                                        QuizBackupHelper.deserializeAndMerge(
+                                                            jsonStr = payload.json,
+                                                            currentDocuments = currentDocs,
+                                                            insertDoc = { viewModel.insertDocument(it) },
+                                                            insertAttempt = { viewModel.insertAttempt(it) },
+                                                            onMasteredKeysMerged = { keys ->
+                                                                keys.forEach { viewModel.setQuestionMastered(it, true) }
+                                                            }
+                                                        )
                                                     }
-                                                )
+                                                    "已合并旧版备份 ${mergeResult.first} 个题库、${mergeResult.second} 条记录"
+                                                }
                                             }
                                             syncing = false
-                                            WebDavSyncSettings.recordSyncResult(
-                                                context,
-                                                true,
-                                                "已恢复 ${mergeResult.first} 个题库、${mergeResult.second} 条记录"
-                                            )
+                                            WebDavSyncSettings.recordSyncResult(context, true, summaryMsg)
                                             refreshSyncMeta()
-                                            Toast.makeText(
-                                                context,
-                                                "已合并 ${mergeResult.first} 个题库、${mergeResult.second} 条记录",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                                            Toast.makeText(context, summaryMsg, Toast.LENGTH_LONG).show()
                                         } catch (e: Exception) {
                                             syncing = false
-                                            WebDavSyncSettings.recordSyncResult(context, false, "解析失败")
+                                            WebDavSyncSettings.recordSyncResult(context, false, "校验/解析失败")
                                             refreshSyncMeta()
-                                            Toast.makeText(context, "解析失败：${e.message}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "恢复失败：${e.message}", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 },
@@ -1458,6 +1455,7 @@ private fun WebDavSection(viewModel: QuizViewModel) {
                     autoSyncEnabled = checked
                     WebDavSyncSettings.saveCredentials(context, presetIdx, url, user, pass)
                     WebDavSyncSettings.setAutoSync(context, checked, intervalHours)
+                    WebDavSyncScheduler.schedule(context, checked, intervalHours)
                 }
             )
         }
@@ -1476,6 +1474,7 @@ private fun WebDavSection(viewModel: QuizViewModel) {
                 onSelect = { hours ->
                     intervalHours = hours
                     WebDavSyncSettings.setAutoSync(context, autoSyncEnabled, hours)
+                    WebDavSyncScheduler.schedule(context, autoSyncEnabled, hours)
                 },
                 label = { "${it}小时" },
                 modifier = Modifier.fillMaxWidth()

@@ -92,17 +92,25 @@ object PdfParser {
         return output
     }
 
+    private const val MAX_STREAM_DECOMPRESSED_BYTES = 16 * 1024 * 1024
+
     private fun decompressFlate(data: ByteArray): ByteArray {
         val inflater = Inflater()
         inflater.setInput(data)
         val outputStream = ByteArrayOutputStream()
         val buffer = ByteArray(2048)
         try {
+            var total = 0
             while (!inflater.finished()) {
                 val count = inflater.inflate(buffer)
-                if (count == 0 && inflater.needsInput()) {
+                if (count == 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary() || inflater.finished()) {
+                        break
+                    }
                     break
                 }
+                total += count
+                if (total > MAX_STREAM_DECOMPRESSED_BYTES) break
                 outputStream.write(buffer, 0, count)
             }
         } catch (e: Exception) {

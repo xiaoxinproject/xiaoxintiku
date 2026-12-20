@@ -10,6 +10,10 @@ class QuizRepository(private val quizDao: QuizDao) {
         return quizDao.getDocumentById(id)
     }
 
+    suspend fun getAllDocumentsOnce(): List<QuizDocument> = quizDao.getAllDocumentsOnce()
+
+    suspend fun getAllAttemptsOnce(): List<QuizAttempt> = quizDao.getAllAttemptsOnce()
+
     suspend fun insertDocument(document: QuizDocument): Long {
         return quizDao.insertDocument(document)
     }

@@ -12,7 +12,7 @@ import com.squareup.moshi.JsonClass
  * 合并规则：
  * - 题库按标题判断重名：重名则跳过（保留本地版本），不重名则新增
  * - 作答记录按「所属题库标题 + 完成时间 + 得分」去重，避免重复导入产生重复历史
- * - 已掌握题键取并集
+ * - 题目状态键（已掌握/收藏/重点/斩题）取并集
  * - 配图字节按文件名写入应用私有目录，题目里的相对名保持不变
  */
 @JsonClass(generateAdapter = true)
@@ -35,6 +35,9 @@ object XxtMerger {
         insertAttempt: suspend (QuizAttempt) -> Long,
         mergeMasteredKeys: (Set<String>) -> Unit,
         writeImage: (name: String, bytes: ByteArray) -> Unit,
+        mergeFavoriteKeys: (Set<String>) -> Unit = {},
+        mergeImportantKeys: (Set<String>) -> Unit = {},
+        mergeSlashedKeys: (Set<String>) -> Unit = {},
     ): XxtMergeResult {
         var importedDocs = 0
         var skippedDocs = 0
@@ -91,9 +94,15 @@ object XxtMerger {
             importedAttempts++
         }
 
-        // 3) 已掌握题键
+        // 3) 题目状态键（已掌握/收藏/重点/斩题）
         val keys = content.data.masteredKeys.toSet()
         if (keys.isNotEmpty()) mergeMasteredKeys(keys)
+        val favoriteKeys = content.data.favoriteKeys.toSet()
+        if (favoriteKeys.isNotEmpty()) mergeFavoriteKeys(favoriteKeys)
+        val importantKeys = content.data.importantKeys.toSet()
+        if (importantKeys.isNotEmpty()) mergeImportantKeys(importantKeys)
+        val slashedKeys = content.data.slashedKeys.toSet()
+        if (slashedKeys.isNotEmpty()) mergeSlashedKeys(slashedKeys)
 
         // 4) 配图
         var importedImages = 0
@@ -113,17 +122,29 @@ object XxtMerger {
         )
     }
 
-    /** 把当前本地数据打包为 `.xxt` 字节（全量备份；attempts/mastered 可选）。 */
+    /** 把当前本地数据打包为 `.xxt` 字节（全量备份；attempts/mastered/状态键/版本信息可选）。 */
     fun buildBackup(
         documents: List<QuizDocument>,
         attempts: List<QuizAttempt>,
         masteredKeys: Set<String>,
         images: Map<String, ByteArray> = emptyMap(),
+        favoriteKeys: Set<String> = emptySet(),
+        importantKeys: Set<String> = emptySet(),
+        slashedKeys: Set<String> = emptySet(),
+        appVersionName: String = "",
+        appVersionCode: Int = 0,
+        dbVersion: Int = 0,
     ): ByteArray = XxtArchive.write(
         documents = documents.map { XxtArchive.documentOf(it) },
         attempts = attempts.map { XxtArchive.attemptOf(it) },
         masteredKeys = masteredKeys,
         images = images,
+        favoriteKeys = favoriteKeys,
+        importantKeys = importantKeys,
+        slashedKeys = slashedKeys,
+        appVersionName = appVersionName,
+        appVersionCode = appVersionCode,
+        dbVersion = dbVersion,
     )
 
     /**
@@ -135,8 +156,14 @@ object XxtMerger {
     fun buildBankPackage(
         doc: QuizDocument,
         images: Map<String, ByteArray> = emptyMap(),
+        appVersionName: String = "",
+        appVersionCode: Int = 0,
+        dbVersion: Int = 0,
     ): ByteArray = XxtArchive.write(
         documents = listOf(XxtArchive.documentOf(doc)),
         images = images,
+        appVersionName = appVersionName,
+        appVersionCode = appVersionCode,
+        dbVersion = dbVersion,
     )
 }

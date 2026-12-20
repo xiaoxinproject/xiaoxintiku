@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +44,9 @@ fun WrongQuestionsScreen(viewModel: QuizViewModel) {
     val masteredQuestions by viewModel.masteredQuestions.collectAsStateWithLifecycle()
 
     var hideMastered by remember { mutableStateOf(true) }
+    var detailHit by remember { mutableStateOf<SearchHit?>(null) }
+    val favoriteKeys by viewModel.favoriteQuestions.collectAsStateWithLifecycle()
+    val importantKeys by viewModel.importantQuestions.collectAsStateWithLifecycle()
 
     val allWrongQuestions = remember(documents, attempts) {
         viewModel.getWrongQuestionsList(documents, attempts)
@@ -149,12 +153,27 @@ fun WrongQuestionsScreen(viewModel: QuizViewModel) {
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                     contentPadding = PaddingValues(bottom = Spacing.lg)
                 ) {
-                    items(displayedWrongQuestions) { wrongQ ->
+                    items(
+                        items = displayedWrongQuestions,
+                        key = { "${it.documentId}_${it.originalQuestionIndex}_${it.attemptId}" }
+                    ) { wrongQ ->
                         val key = "doc_${wrongQ.documentId}_q_${wrongQ.originalQuestionIndex}"
                         WrongQuestionCard(
                             wrongQuestion = wrongQ,
                             isMastered = masteredQuestions.contains(key),
-                            onToggleMastered = { viewModel.toggleQuestionMastered(key) }
+                            isFavorite = key in favoriteKeys,
+                            isImportant = key in importantKeys,
+                            onToggleMastered = { viewModel.toggleQuestionMastered(key) },
+                            onToggleFavorite = { viewModel.toggleFavorite(key) },
+                            onToggleImportant = { viewModel.toggleImportant(key) },
+                            onClick = {
+                                detailHit = SearchHit(
+                                    documentId = wrongQ.documentId,
+                                    documentTitle = wrongQ.docTitle,
+                                    index = wrongQ.originalQuestionIndex,
+                                    question = wrongQ.question,
+                                )
+                            }
                         )
                     }
                     item { FloatingTabSpacer() }
@@ -162,19 +181,28 @@ fun WrongQuestionsScreen(viewModel: QuizViewModel) {
             }
         }
     }
+
+    detailHit?.let { hit ->
+        QuestionDetailDialog(hit = hit, onDismiss = { detailHit = null })
+    }
 }
 
 @Composable
 fun WrongQuestionCard(
     wrongQuestion: WrongQuestion,
     isMastered: Boolean,
-    onToggleMastered: () -> Unit
+    onToggleMastered: () -> Unit,
+    isFavorite: Boolean = false,
+    isImportant: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
+    onToggleImportant: () -> Unit = {},
+    onClick: () -> Unit = {}
 ) {
     val q = wrongQuestion.question
     val success = AppTheme.colors.success
     val danger = AppTheme.colors.danger
 
-    GlassCard(contentPadding = Spacing.md, cornerRadius = Radius.lg) {
+    GlassCard(contentPadding = Spacing.md, cornerRadius = Radius.lg, onClick = onClick) {
         // 顶部：科目标签 + 掌握切换
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -194,26 +222,50 @@ fun WrongQuestionCard(
                     .padding(horizontal = Spacing.xs, vertical = 3.dp)
             )
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.pill))
-                    .clickable(onClick = onToggleMastered)
-                    .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // 收藏 / 重点标记
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable(onClick = onToggleFavorite)
+                        .padding(horizontal = Spacing.xxs, vertical = Spacing.xxs),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = if (isMastered) Icons.Default.CheckCircle
-                        else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = "标记掌握",
-                        tint = if (isMastered) success else AppTheme.colors.tertiaryLabel,
+                        imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = "收藏",
+                        tint = if (isFavorite) Color(0xFFF5A623) else AppTheme.colors.tertiaryLabel,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(Spacing.xxs))
-                    Text(
-                        text = if (isMastered) "已掌握" else "标记",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isMastered) success else AppTheme.colors.secondaryLabel
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable(onClick = onToggleImportant)
+                        .padding(horizontal = Spacing.xxs, vertical = Spacing.xxs),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Flag,
+                        contentDescription = "重点",
+                        tint = if (isImportant) AppTheme.colors.danger else AppTheme.colors.tertiaryLabel,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(Modifier.width(Spacing.xxs))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable(onClick = onToggleMastered)
+                        .padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "从错题本移除",
+                        tint = if (isMastered) AppTheme.colors.danger else AppTheme.colors.tertiaryLabel,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -233,6 +285,9 @@ fun WrongQuestionCard(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
+
+        // 题干配图（如有）：点击可放大查看
+        com.example.ui.components.QuestionImageStrip(imageNames = q.images)
 
         Spacer(Modifier.height(Spacing.sm))
 

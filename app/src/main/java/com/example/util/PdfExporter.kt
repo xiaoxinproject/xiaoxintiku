@@ -39,13 +39,20 @@ object PdfExporter {
             val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber++).create()
             val page = pdfDocument.startPage(pageInfo)
             val canvas = page.canvas
-            
+
             // Draw page background
             val bgPaint = Paint().apply { color = Color.WHITE }
             canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat(), bgPaint)
-            
+
             return Pair(page, canvas)
         }
+
+        fun buildLayout(text: String, paint: TextPaint, width: Int, lineSpacingMult: Float): StaticLayout =
+            StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(0f, lineSpacingMult)
+                .setIncludePad(false)
+                .build()
 
         var (currentPage, canvas) = createNewPage()
         var currentY = MARGIN
@@ -74,8 +81,22 @@ object PdfExporter {
 
         val boldBodyPaint = TextPaint().apply {
             color = Color.rgb(44, 62, 80)
-            textSize = 10f
+            textSize = 10.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+
+        val scoreBoxPaint = TextPaint().apply {
+            color = Color.rgb(44, 62, 80)
+            textSize = 11f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+
+        val explanationPaint = TextPaint().apply {
+            color = Color.rgb(44, 62, 80)
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT
             isAntiAlias = true
         }
 
@@ -116,25 +137,20 @@ object PdfExporter {
             // Header title
             canvas.drawText("DocuQuiz 智能学习报告", MARGIN, 24f, metaPaint)
             
-            // Footer page number
-            val pageText = "第 ${pageNum - 1} 页"
+            // Footer page number (pageNumber is post-incremented when page is created)
+            val pageText = "第 ${pageNum.coerceAtLeast(1)} 页"
             canvas.drawText(pageText, PAGE_WIDTH - MARGIN - metaPaint.measureText(pageText), PAGE_HEIGHT - 22f, metaPaint)
         }
 
         // --- DRAW TITLE BLOCK ---
-        drawPageDecorations(canvas, pageNumber)
-        
+        drawPageDecorations(canvas, pageNumber - 1)
+
         // Document Title (wrapped if long)
-        val titleLayout = StaticLayout(
-            document.title,
-            titlePaint,
-            CONTENT_WIDTH.toInt(),
-            Layout.Alignment.ALIGN_NORMAL,
-            1.1f,
-            0.0f,
-            false
-        )
+        val titleLayout = buildLayout(document.title, titlePaint, CONTENT_WIDTH.toInt(), 1.1f)
+        canvas.save()
+        canvas.translate(MARGIN, currentY)
         titleLayout.draw(canvas)
+        canvas.restore()
         currentY += titleLayout.height + 12f
 
         // Document Meta Info
@@ -145,9 +161,10 @@ object PdfExporter {
 
         // If there is an attempt, draw the Score Box
         if (attempt != null) {
-            val scorePercent = (attempt.score.toFloat() / attempt.totalQuestions * 100).toInt()
+            val scorePercent = if (attempt.totalQuestions > 0)
+                (attempt.score.toFloat() / attempt.totalQuestions * 100).toInt() else 0
             val scoreText = "测试成绩：${attempt.score} / ${attempt.totalQuestions} (得分率: $scorePercent%)"
-            
+
             // Draw a light blue box for score
             val boxPaint = Paint().apply {
                 color = Color.rgb(235, 245, 251)
@@ -155,8 +172,8 @@ object PdfExporter {
             }
             canvas.drawRect(MARGIN, currentY, PAGE_WIDTH - MARGIN, currentY + 32f, boxPaint)
             canvas.drawRect(MARGIN, currentY, PAGE_WIDTH - MARGIN, currentY + 32f, borderPaint)
-            
-            canvas.drawText(scoreText, MARGIN + 12f, currentY + 20f, boldBodyPaint.apply { textSize = 11f })
+
+            canvas.drawText(scoreText, MARGIN + 12f, currentY + 20f, scoreBoxPaint)
             currentY += 45f
         } else {
             currentY += 10f
@@ -169,15 +186,7 @@ object PdfExporter {
         // Helper function to draw block of text with page-break awareness
         fun drawTextBlock(text: String, paint: TextPaint, spacingAfter: Float, isSectionHeader: Boolean = false) {
             // Compute layout
-            val layout = StaticLayout(
-                text,
-                paint,
-                CONTENT_WIDTH.toInt(),
-                Layout.Alignment.ALIGN_NORMAL,
-                1.15f,
-                0.0f,
-                false
-            )
+            val layout = buildLayout(text, paint, CONTENT_WIDTH.toInt(), 1.15f)
 
             // If it exceeds page height, create a new page
             if (currentY + layout.height > PAGE_HEIGHT - MARGIN - 15f) {
@@ -185,13 +194,8 @@ object PdfExporter {
                 val pair = createNewPage()
                 currentPage = pair.first
                 canvas = pair.second
-                drawPageDecorations(canvas, pageNumber)
+                drawPageDecorations(canvas, pageNumber - 1)
                 currentY = MARGIN + 10f // Reset Y on new page
-                
-                // Redraw section header on new page if we broke right after or before it
-                if (!isSectionHeader && currentY == MARGIN + 10f) {
-                    // Normal text fits on new page
-                }
             }
 
             canvas.save()
@@ -259,7 +263,7 @@ object PdfExporter {
             }
             // Draw Question Header
             val qNumText = "Q${idx + 1}. $typeLabel${q.question}"
-            drawTextBlock(qNumText, boldBodyPaint.apply { textSize = 10.5f }, 8f)
+            drawTextBlock(qNumText, boldBodyPaint, 8f)
 
             if (q.type == "SINGLE_CHOICE" || q.type == "MULTIPLE_CHOICE" || q.options.isNotEmpty()) {
                 // Draw options
@@ -319,35 +323,30 @@ object PdfExporter {
                 
                 if (isNewFormat) {
                     val userAns = userAnswersNew[idx] ?: com.example.ui.UserQuizAnswer()
+                    isCorrect = com.example.ui.QuizViewModel.checkAnswerCorrect(q, userAns)
                     when (q.type) {
                         "MULTIPLE_CHOICE" -> {
-                            isCorrect = userAns.selectedIndices == q.correctOptionIndices.toSet()
-                            userAnsText = if (userAns.selectedIndices.isEmpty()) "未作答" else userAns.selectedIndices.sorted().map { "${(it + 65).toChar()}" }.joinToString(",")
-                            correctAnsText = q.correctOptionIndices.sorted().map { "${(it + 65).toChar()}" }.joinToString(",")
+                            userAnsText = if (userAns.selectedIndices.isEmpty()) "未作答" else userAns.selectedIndices.sorted().joinToString(",") { "${(it + 65).toChar()}" }
+                            correctAnsText = q.correctOptionIndices.sorted().joinToString(",") { "${(it + 65).toChar()}" }.ifBlank { "未设置" }
                         }
                         "FILL_IN_THE_BLANK" -> {
-                            val cleanUser = userAns.textAnswer.trim().lowercase()
-                            isCorrect = if (cleanUser.isBlank()) false else q.correctAnswers.isEmpty() || q.correctAnswers.any { cleanUser == it.trim().lowercase() || it.trim().lowercase().contains(cleanUser) }
                             userAnsText = userAns.textAnswer.ifBlank { "未作答" }
-                            correctAnsText = q.correctAnswers.joinToString(" 或 ")
+                            correctAnsText = q.correctAnswers.joinToString(" 或 ").ifBlank { "未设置" }
                         }
                         "SHORT_ANSWER" -> {
-                            val cleanUser = userAns.textAnswer.trim()
-                            isCorrect = if (cleanUser.length < 2) false else q.correctAnswers.isEmpty() || q.correctAnswers.any { cleanUser.contains(it.trim(), ignoreCase = true) || it.trim().contains(cleanUser, ignoreCase = true) } || cleanUser.length >= 5
                             userAnsText = userAns.textAnswer.ifBlank { "未作答" }
-                            correctAnsText = q.correctAnswers.joinToString(" / ")
+                            correctAnsText = q.correctAnswers.joinToString(" / ").ifBlank { "未设置" }
                         }
                         else -> { // SINGLE_CHOICE
-                            isCorrect = userAns.selectedIndex == q.correctOptionIndex
-                            userAnsText = if (userAns.selectedIndex != null) "${(userAns.selectedIndex + 65).toChar()}" else "未作答"
-                            correctAnsText = "${(q.correctOptionIndex + 65).toChar()}"
+                            userAnsText = if (userAns.selectedIndex != null && userAns.selectedIndex >= 0) "${(userAns.selectedIndex + 65).toChar()}" else "未作答"
+                            correctAnsText = if (q.correctOptionIndex in q.options.indices) "${(q.correctOptionIndex + 65).toChar()}" else "未设置"
                         }
                     }
                 } else {
                     val userAnswerIdx = userAnswersOld[idx]
-                    isCorrect = userAnswerIdx == q.correctOptionIndex
-                    userAnsText = if (userAnswerIdx != null) "${(userAnswerIdx + 65).toChar()}" else "未作答"
-                    correctAnsText = "${(q.correctOptionIndex + 65).toChar()}"
+                    isCorrect = q.correctOptionIndex >= 0 && userAnswerIdx == q.correctOptionIndex
+                    userAnsText = if (userAnswerIdx != null && userAnswerIdx >= 0) "${(userAnswerIdx + 65).toChar()}" else "未作答"
+                    correctAnsText = if (q.correctOptionIndex in q.options.indices) "${(q.correctOptionIndex + 65).toChar()}" else "未设置"
                 }
                 
                 val resultLabel = if (isCorrect) "【回答正确】" else "【回答错误】"
@@ -357,10 +356,10 @@ object PdfExporter {
                 drawTextBlock("    您的答案: $userAnsText    |    正确答案: $correctAnsText    |    $resultLabel", resultPaint, 4f)
             } else {
                 val correctAnsText = when (q.type) {
-                    "MULTIPLE_CHOICE" -> q.correctOptionIndices.sorted().map { "${(it + 65).toChar()}" }.joinToString(",")
-                    "FILL_IN_THE_BLANK" -> q.correctAnswers.joinToString(" 或 ")
-                    "SHORT_ANSWER" -> q.correctAnswers.joinToString(" / ")
-                    else -> "${(q.correctOptionIndex + 65).toChar()}"
+                    "MULTIPLE_CHOICE" -> q.correctOptionIndices.sorted().joinToString(",") { "${(it + 65).toChar()}" }.ifBlank { "未设置" }
+                    "FILL_IN_THE_BLANK" -> q.correctAnswers.joinToString(" 或 ").ifBlank { "未设置" }
+                    "SHORT_ANSWER" -> q.correctAnswers.joinToString(" / ").ifBlank { "未设置" }
+                    else -> if (q.correctOptionIndex in q.options.indices) "${(q.correctOptionIndex + 65).toChar()}" else "未设置"
                 }
                 currentY += 4f
                 drawTextBlock("    正确答案: $correctAnsText", greenPaint, 4f)
@@ -368,15 +367,18 @@ object PdfExporter {
 
             // Draw explanation
             currentY += 2f
-            drawTextBlock("    解析: ${q.explanation}", bodyPaint.apply { textSize = 9.5f }, 15f)
+            drawTextBlock("    解析: ${q.explanation}", explanationPaint, 15f)
             
             // Add spacing between questions
             currentY += 5f
         }
 
         // Finish the document
-        pdfDocument.finishPage(currentPage)
-        pdfDocument.writeTo(outputStream)
-        pdfDocument.close()
+        try {
+            pdfDocument.finishPage(currentPage)
+            pdfDocument.writeTo(outputStream)
+        } finally {
+            pdfDocument.close()
+        }
     }
 }

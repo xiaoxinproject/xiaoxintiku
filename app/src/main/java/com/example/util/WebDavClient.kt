@@ -99,9 +99,17 @@ object WebDavSyncSettings {
 
 object WebDavClient {
     private const val TAG = "WebDavClient"
-    private const val BACKUP_FILENAME = "xiaoxin_quiz_backup.json"
+    internal const val BACKUP_FILENAME = "xiaoxin_quiz_backup.json"
+    internal const val BACKUP_FILENAME_XXT = "xiaoxin_quiz_backup.xxt"
     private const val NUTSTORE_SUBDIR = "xiaoxintiku"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    private val XXT_MEDIA_TYPE = "application/octet-stream".toMediaType()
+
+    /** WebDAV 下载结果：优先 .xxt 容器，兼容旧版纯 JSON 备份。 */
+    sealed class BackupPayload {
+        class Xxt(val bytes: ByteArray) : BackupPayload()
+        class LegacyJson(val json: String) : BackupPayload()
+    }
     private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
 
     private val client = OkHttpClient.Builder()
@@ -148,7 +156,7 @@ object WebDavClient {
         return "Basic $encoded"
     }
 
-    private fun normalizeServerBase(serverUrl: String): String {
+    internal fun normalizeServerBase(serverUrl: String): String {
         var trimmed = serverUrl.trim()
         if (trimmed.isEmpty()) return ""
         if (!trimmed.startsWith("http://", ignoreCase = true) &&
@@ -156,25 +164,30 @@ object WebDavClient {
         ) {
             trimmed = "https://$trimmed"
         }
-        // 如果用户误粘贴了备份文件名本身，去掉文件名还原目录
-        if (trimmed.endsWith("/$BACKUP_FILENAME", ignoreCase = true)) {
+        // 如果用户误粘贴了备份文件名本身（.xxt 或旧版 .json），去掉文件名还原目录
+        if (trimmed.endsWith("/$BACKUP_FILENAME_XXT", ignoreCase = true)) {
+            trimmed = trimmed.removeSuffix(BACKUP_FILENAME_XXT)
+        } else if (trimmed.endsWith("/$BACKUP_FILENAME", ignoreCase = true)) {
             trimmed = trimmed.removeSuffix(BACKUP_FILENAME)
         }
         return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
     }
 
     /**
-     * 计算目标备份目录与文件路径。
+     * 计算目标备份目录与文件路径（默认使用 .xxt 容器）。
      * 坚果云禁止在根目录 /dav/ 下直接 PUT 文件（会返回 403/404），
      * 因此当地址以 /dav/ 结尾且未指定子目录时，自动使用 /dav/xiaoxintiku/。
      */
-    private fun resolveBackupPaths(serverUrl: String): Pair<String, String> {
+    internal fun resolveBackupPaths(serverUrl: String, fileName: String = BACKUP_FILENAME): Pair<String, String> {
         val base = normalizeServerBase(serverUrl)
         val isNutstoreRoot = base.contains("jianguoyun.com", ignoreCase = true) &&
             base.trimEnd('/').endsWith("/dav", ignoreCase = true)
         val targetDir = if (isNutstoreRoot) "$base$NUTSTORE_SUBDIR/" else base
-        return targetDir to "$targetDir$BACKUP_FILENAME"
+        return targetDir to "$targetDir$fileName"
     }
+
+    internal fun resolveXxtBackupPaths(serverUrl: String): Pair<String, String> =
+        resolveBackupPaths(serverUrl, BACKUP_FILENAME_XXT)
 
     /** 尝试创建远程目录（已存在或服务器不支持 MKCOL 时静默放行）。 */
     private fun ensureDirectory(dirUrl: String, auth: String) {
@@ -192,7 +205,7 @@ object WebDavClient {
         }
     }
 
-    private fun statusErrorMessage(code: Int, action: String, detail: String = ""): String = when (code) {
+    internal fun statusErrorMessage(code: Int, action: String, detail: String = ""): String = when (code) {
         401 -> "登录验证失败 (401)，请确认账号或「应用密码」是否正确。"
         403 -> "无写入或访问权限 (403)，坚果云请确认使用「应用密码」且目录允许读写。"
         404 -> "目标路径不存在 (404)，请检查服务器地址是否包含正确的目录。"
@@ -249,6 +262,107 @@ object WebDavClient {
             Log.e(TAG, "WebDAV Test Failed", e)
             Result.failure(IOException("网络连接失败：${e.message ?: "请检查网络和服务器地址"}", e))
         }
+    }
+
+    /** 协程版上传统一 `.xxt` 备份容器（含配图、四态题目标记与 SHA-256 校验）。 */
+    suspend fun uploadXxtBackupSuspend(
+        serverUrl: String,
+        username: String,
+        password: String,
+        archiveBytes: ByteArray,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val (targetDir, fullUrl) = resolveXxtBackupPaths(serverUrl)
+        if (targetDir.isBlank() || targetDir == "https://") {
+            return@withContext Result.failure(IllegalArgumentException("WebDAV 服务器地址无效"))
+        }
+        val auth = buildAuthHeader(username, password)
+        ensureDirectory(targetDir, auth)
+
+        val body = archiveBytes.toRequestBody(XXT_MEDIA_TYPE)
+        val request = Request.Builder()
+            .url(fullUrl)
+            .put(body)
+            .header("Authorization", auth)
+            .build()
+
+        try {
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful || response.code in listOf(200, 201, 204)) {
+                    Result.success(Unit)
+                } else {
+                    Log.e(TAG, "WebDAV XXT Upload Error ${response.code}: $fullUrl")
+                    Result.failure(IOException(statusErrorMessage(response.code, "上传", response.message)))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "WebDAV XXT Upload Failed", e)
+            Result.failure(IOException("网络连接失败：${e.message ?: "请检查网络设置和 WebDAV 地址"}", e))
+        }
+    }
+
+    /**
+     * 协程版下载云端备份：优先读取 `.xxt` 容器；若 404 则回退读取旧版 `.json` 备份。
+     * 返回 null 表示云端暂无任何备份文件。
+     */
+    suspend fun downloadXxtOrLegacyBackupSuspend(
+        serverUrl: String,
+        username: String,
+        password: String,
+    ): Result<BackupPayload?> = withContext(Dispatchers.IO) {
+        val base = normalizeServerBase(serverUrl)
+        if (base.isBlank() || base == "https://") {
+            return@withContext Result.failure(IllegalArgumentException("WebDAV 服务器地址无效"))
+        }
+        val auth = buildAuthHeader(username, password)
+        val (_, primaryXxtUrl) = resolveXxtBackupPaths(serverUrl)
+        val (_, primaryJsonUrl) = resolveBackupPaths(serverUrl, BACKUP_FILENAME)
+        val legacyRootXxtUrl = "$base$BACKUP_FILENAME_XXT"
+        val legacyRootJsonUrl = "$base$BACKUP_FILENAME"
+
+        val candidates = linkedMapOf<String, Boolean>().apply {
+            put(primaryXxtUrl, true)
+            put(legacyRootXxtUrl, true)
+            put(primaryJsonUrl, false)
+            put(legacyRootJsonUrl, false)
+        }
+
+        for ((candidateUrl, isXxt) in candidates) {
+            val request = Request.Builder()
+                .url(candidateUrl)
+                .get()
+                .header("Authorization", auth)
+                .build()
+            try {
+                val outcome = client.newCall(request).execute().use { response ->
+                    when {
+                        response.code == 404 -> "NOT_FOUND" to null
+                        response.isSuccessful -> {
+                            val bytes = response.body?.bytes() ?: ByteArray(0)
+                            if (bytes.isEmpty()) "EMPTY" to null
+                            else "OK" to bytes
+                        }
+                        else -> "ERR_${response.code}" to statusErrorMessage(response.code, "下载", response.message)
+                    }
+                }
+                when (outcome.first) {
+                    "OK" -> {
+                        val raw = outcome.second as ByteArray
+                        return@withContext if (isXxt) {
+                            Result.success(BackupPayload.Xxt(raw))
+                        } else {
+                            Result.success(BackupPayload.LegacyJson(String(raw, Charsets.UTF_8)))
+                        }
+                    }
+                    "EMPTY" -> return@withContext Result.failure(IOException("备份文件为空，无可用导入数据。"))
+                    "NOT_FOUND" -> continue
+                    else -> return@withContext Result.failure(IOException((outcome.second as? String) ?: "下载备份失败"))
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "WebDAV Download Failed: $candidateUrl", e)
+                return@withContext Result.failure(IOException("网络下载失败：${e.message ?: "请检查网络是否畅通"}", e))
+            }
+        }
+        Result.success(null)
     }
 
     /** 协程版上传备份 JSON。 */

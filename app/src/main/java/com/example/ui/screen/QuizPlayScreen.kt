@@ -3,6 +3,7 @@ package com.example.ui.screen
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -10,6 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,20 +34,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.QuizAttempt
 import com.example.data.QuizCodec
+import com.example.data.QuestionStateStore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.*
 import com.example.ui.ActiveQuizSession
+import com.example.ui.QuizMode
 import com.example.ui.QuizViewModel
 import com.example.ui.UserQuizAnswer
+import com.example.ui.theme.AppTheme
 
 // ==================== 5. ACTIVE QUIZ PLAY SCREEN ====================
 @Composable
 fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
     val context = LocalContext.current
+    // 系统返回键：未交卷退出答题；已交卷（逐题回顾）回到测验结果界面
+    BackHandler {
+        if (session.isSubmitted) viewModel.backToQuizResult() else viewModel.exitQuiz()
+    }
     val currentIdx = session.currentQuestionIndex
     val totalQ = session.questions.size
     
@@ -63,17 +81,37 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
     val q = session.questions[currentIdx]
     val userAnswer = session.userAnswers[currentIdx] ?: UserQuizAnswer()
 
+    // 题目状态（收藏 / 重点 / 斩题）
+    val favoriteKeys by viewModel.favoriteQuestions.collectAsStateWithLifecycle()
+    val importantKeys by viewModel.importantQuestions.collectAsStateWithLifecycle()
+    val slashedKeys by viewModel.slashedQuestions.collectAsStateWithLifecycle()
+    val wqAtCurrent = session.sourceWrongQuestions?.getOrNull(currentIdx)
+    val subjectDocId = wqAtCurrent?.documentId ?: session.document.id
+    val subjectQuestionIndex = wqAtCurrent?.originalQuestionIndex ?: session.originalIndexOf(currentIdx)
+    val subjectKey = QuestionStateStore.flagKey(subjectDocId, subjectQuestionIndex)
+    val isFavorite = subjectKey in favoriteKeys
+    val isImportant = subjectKey in importantKeys
+    val isSlashed = subjectKey in slashedKeys
+
+    val exportScope = rememberCoroutineScope()
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri: Uri? ->
-        uri?.let {
-            try {
-                val outputStream = context.contentResolver.openOutputStream(it)
-                if (outputStream != null) {
+        if (uri == null) return@rememberLauncherForActivityResult
+        exportScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
                     val attempt = if (session.isSubmitted) {
-                        // Create mock temp attempt for PDF print
-                        val json = QuizCodec.encodeAnswers(session.userAnswers)
-                        
+                        val mappedAnswers = if (session.sourceIndices.isNotEmpty() && session.sourceWrongQuestions == null) {
+                            buildMap {
+                                session.questions.indices.forEach { sessionIdx ->
+                                    put(session.originalIndexOf(sessionIdx), session.userAnswers[sessionIdx] ?: UserQuizAnswer())
+                                }
+                            }
+                        } else {
+                            session.userAnswers
+                        }
+                        val json = QuizCodec.encodeAnswers(mappedAnswers)
                         QuizAttempt(
                             documentId = session.document.id,
                             quizTitle = session.document.title,
@@ -82,16 +120,20 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                             answersJson = json
                         )
                     } else null
-                    
-                    viewModel.exportQuizToPdf(session.document, attempt, outputStream)
-                    outputStream.close()
-                    Toast.makeText(context, "PDF 测试报告生成成功！", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "导出 PDF 失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        viewModel.exportQuizToPdf(session.document, attempt, out)
+                    } ?: false
+                }.getOrDefault(false)
             }
+            Toast.makeText(
+                context,
+                if (ok) "PDF 测试报告生成成功！" else "导出 PDF 失败",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
+
+    var showAnswerSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -102,17 +144,23 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
         // Active Quiz Header
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { viewModel.exitQuiz() }) {
-                Icon(Icons.Default.Close, contentDescription = "退出测试")
+            IconButton(onClick = {
+                if (session.isSubmitted) viewModel.backToQuizResult() else viewModel.exitQuiz()
+            }) {
+                Icon(
+                    if (session.isSubmitted) Icons.Default.ArrowBack else Icons.Default.Close,
+                    contentDescription = if (session.isSubmitted) "返回测验结果" else "退出测试"
+                )
             }
             Text(
                 text = session.document.title,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Text(
@@ -121,10 +169,40 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary
             )
+            IconButton(onClick = { showAnswerSheet = true }) {
+                Icon(
+                    Icons.Default.GridView,
+                    contentDescription = "答题卡",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        // 模式标签 + 章节
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "模式：${session.mode.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (q.chapter.isNotBlank()) {
+                Text(
+                    text = q.chapter.take(24),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
         }
 
         LinearProgressIndicator(
-            progress = (currentIdx + 1).toFloat() / totalQ,
+            progress = { (currentIdx + 1).toFloat() / totalQ },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp)
@@ -143,38 +221,126 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                 border = BorderStroke(1.2.dp, if (scorePercent >= 60) Color(0xFF81C784) else Color(0xFFF8B4B4))
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "🎉 测验完成！",
+                            text = "测验完成 · 逐题解析",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = if (scorePercent >= 60) Color(0xFF1B5E20) else Color(0xFFB71C1C)
+                            fontSize = 17.sp,
+                            color = if (scorePercent >= 60) Color(0xFF2E7D32) else Color(0xFFC81E1E)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "答对题数：${session.score} / $totalQ （得分：${scorePercent} 分）",
+                            text = "答对 ${session.score} / $totalQ 题 · 得分 $scorePercent",
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (scorePercent >= 60) Color(0xFF2E7D32) else Color(0xFFC81E1E),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "$scorePercent%",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp,
-                        color = if (scorePercent >= 60) Color(0xFF1B5E20) else Color(0xFFB71C1C)
+                        fontSize = 26.sp,
+                        color = if (scorePercent >= 60) Color(0xFF2E7D32) else Color(0xFFC81E1E),
+                        maxLines = 1
                     )
                 }
             }
         }
 
         // Question display block
-        var hasCheckedAnswer by remember(currentIdx) { mutableStateOf(false) }
+        var hasCheckedAnswer by remember(session.startedAt, currentIdx) {
+            mutableStateOf(session.mode == QuizMode.MEMORIZE)
+        }
         val isChecked = hasCheckedAnswer || session.isSubmitted
+
+        // 速刷模式：作答并显示答案后自动进入下一题
+        LaunchedEffect(currentIdx, isChecked, session.mode) {
+            if (session.mode == QuizMode.FAST && isChecked && !session.isSubmitted && currentIdx < totalQ - 1) {
+                delay(2000L)
+                viewModel.setQuestionIndex(currentIdx + 1)
+            }
+        }
+
+        // 题目操作条：收藏 / 重点 / 斩题
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { viewModel.toggleFavorite(subjectKey) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = "收藏",
+                    tint = if (isFavorite) Color(0xFFF5A623) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("收藏", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(10.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { viewModel.toggleImportant(subjectKey) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Flag,
+                    contentDescription = "重点",
+                    tint = if (isImportant) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("重点", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(10.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        val nowSlashed = viewModel.toggleSlashedFlag(subjectDocId, subjectQuestionIndex)
+                        // 点「斩题」后自动跳到下一题，连续斩题更顺手
+                        if (nowSlashed && !session.isSubmitted) {
+                            if (currentIdx < totalQ - 1) {
+                                viewModel.setQuestionIndex(currentIdx + 1)
+                            } else {
+                                Toast.makeText(context, "已斩，这是最后一题", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCut,
+                    contentDescription = "斩题",
+                    tint = if (isSlashed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (isSlashed) "已斩" else "斩题",
+                    fontSize = 12.sp,
+                    color = if (isSlashed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
 
         Card(
             modifier = Modifier
@@ -202,8 +368,11 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                     fontSize = 17.sp,
                     lineHeight = 24.sp,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 16.dp)
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
+
+                // 题干配图（如有）：点击可放大查看
+                com.example.ui.components.QuestionImageStrip(imageNames = q.images)
 
                 if (q.type == "SINGLE_CHOICE" || q.type == "MULTIPLE_CHOICE" || q.options.isNotEmpty()) {
                     // Option Buttons
@@ -323,7 +492,7 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                     }
                 } else if (q.type == "FILL_IN_THE_BLANK") {
                     // Fill in the blank Text Field
-                    var textInput by remember(currentIdx) { mutableStateOf(userAnswer.textAnswer) }
+                    var textInput by remember(session.startedAt, currentIdx) { mutableStateOf(userAnswer.textAnswer) }
 
                     OutlinedTextField(
                         value = textInput,
@@ -354,7 +523,7 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                     }
                 } else if (q.type == "SHORT_ANSWER") {
                     // Short Answer / Essay text area
-                    var textInput by remember(currentIdx) { mutableStateOf(userAnswer.textAnswer) }
+                    var textInput by remember(session.startedAt, currentIdx) { mutableStateOf(userAnswer.textAnswer) }
 
                     OutlinedTextField(
                         value = textInput,
@@ -410,18 +579,7 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                 if (isChecked) {
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    val isCorrect = when (q.type) {
-                        "MULTIPLE_CHOICE" -> userAnswer.selectedIndices == q.correctOptionIndices.toSet()
-                        "FILL_IN_THE_BLANK" -> {
-                            val cleanUser = userAnswer.textAnswer.trim().lowercase()
-                            if (cleanUser.isBlank()) false else q.correctAnswers.isEmpty() || q.correctAnswers.any { cleanUser == it.trim().lowercase() || it.trim().lowercase().contains(cleanUser) }
-                        }
-                        "SHORT_ANSWER" -> {
-                            val cleanUser = userAnswer.textAnswer.trim()
-                            if (cleanUser.length < 2) false else q.correctAnswers.isEmpty() || q.correctAnswers.any { cleanUser.contains(it.trim(), ignoreCase = true) || it.trim().contains(cleanUser, ignoreCase = true) } || cleanUser.length >= 5
-                        }
-                        else -> userAnswer.selectedIndex == q.correctOptionIndex
-                    }
+                    val isCorrect = viewModel.isQuestionAnswerCorrect(q, userAnswer)
 
                     val feedbackTitle = when {
                         q.type == "SHORT_ANSWER" -> "📝 问答题参考答案要点："
@@ -469,8 +627,10 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                                 Text(referencePoints, style = MaterialTheme.typography.bodySmall, color = Color(0xFF3C4043), lineHeight = 18.sp)
                                 Spacer(modifier = Modifier.height(8.dp))
                             } else {
-                                val correctChar = ((q.correctOptionIndex) + 65).toChar()
-                                Text("正确答案是: $correctChar", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = feedbackContentColor)
+                                val correctLabel = if (q.correctOptionIndex in q.options.indices) {
+                                    "${(q.correctOptionIndex + 65).toChar()}"
+                                } else "未设置"
+                                Text("正确答案是: $correctLabel", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = feedbackContentColor)
                                 Spacer(modifier = Modifier.height(4.dp))
                             }
 
@@ -529,11 +689,11 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
             } else {
                 if (currentIdx == totalQ - 1) {
                     Button(
-                        onClick = { viewModel.exitQuiz() },
+                        onClick = { viewModel.backToQuizResult() },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                         modifier = Modifier.weight(1.2f)
                     ) {
-                        Text("退出测验")
+                        Text("返回结果")
                     }
                 } else {
                     Button(
@@ -566,6 +726,127 @@ fun QuizPlayScreen(session: ActiveQuizSession, viewModel: QuizViewModel) {
                 }
             }
         }
+    }
+
+    // 答题卡弹窗：题号网格展示已答 / 未答 / 收藏 / 重点 / 已斩，点击题号跳题
+    if (showAnswerSheet) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAnswerSheet = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.GridView,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("答题卡", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                val answeredCount = session.questions.indices.count { idx ->
+                    val a = session.userAnswers[idx]
+                    a != null && (a.selectedIndex != null || a.selectedIndices.isNotEmpty() || a.textAnswer.isNotBlank())
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "已答 $answeredCount / $totalQ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppTheme.colors.secondaryLabel
+                        )
+                        Text(
+                            text = "当前第 ${currentIdx + 1} 题",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(5),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(session.questions.size) { idx ->
+                            val ans = session.userAnswers[idx]
+                            val answered = ans != null &&
+                                (ans.selectedIndex != null || ans.selectedIndices.isNotEmpty() || ans.textAnswer.isNotBlank())
+                            val isCurrent = idx == currentIdx
+                            val key = if (session.sourceWrongQuestions != null) {
+                                session.sourceWrongQuestions.getOrNull(idx)?.let {
+                                    QuestionStateStore.flagKey(it.documentId, it.originalQuestionIndex)
+                                } ?: QuestionStateStore.flagKey(session.document.id, session.originalIndexOf(idx))
+                            } else {
+                                QuestionStateStore.flagKey(session.document.id, session.originalIndexOf(idx))
+                            }
+                            val correct = session.isSubmitted &&
+                                viewModel.isQuestionAnswerCorrect(session.questions[idx], ans ?: UserQuizAnswer())
+                            val wrongMark = session.isSubmitted && ans != null && !correct
+                            val bg = when {
+                                session.isSubmitted && correct -> Color(0xFFE8F5E9)
+                                session.isSubmitted && wrongMark -> Color(0xFFFDE8E8)
+                                isCurrent -> MaterialTheme.colorScheme.primaryContainer
+                                answered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else -> AppTheme.colors.fillSecondary
+                            }
+                            val fg = when {
+                                session.isSubmitted && correct -> Color(0xFF2E7D32)
+                                session.isSubmitted && wrongMark -> Color(0xFFC81E1E)
+                                isCurrent -> MaterialTheme.colorScheme.onPrimaryContainer
+                                answered -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bg)
+                                    .clickable {
+                                        viewModel.setQuestionIndex(idx)
+                                        showAnswerSheet = false
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 14.sp,
+                                    color = fg
+                                )
+                                if (key in importantKeys) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(3.dp)
+                                            .size(6.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0xFFD32F2F))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "红点 = 重点；实心浅色 = 已答；绿/红 = 对/错",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppTheme.colors.tertiaryLabel
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAnswerSheet = false }) {
+                    Text("关闭")
+                }
+            }
+        )
     }
 }
 

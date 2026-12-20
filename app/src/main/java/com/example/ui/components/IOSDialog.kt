@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Spacing
@@ -55,11 +57,17 @@ fun IOSDialog(
     isDestructive: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        // decorFitsSystemWindows=false 后配合 imePadding，软键盘弹起时弹窗自动上移，
+        // 避免底部按钮（如「保存」）被键盘遮挡而点不到。
+        properties = DialogProperties(decorFitsSystemWindows = false)
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.20f))
+                .imePadding()
                 // 点击遮罩关闭
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -81,6 +89,9 @@ fun IOSDialog(
             ) {
                 Column(
                     modifier = Modifier
+                        // 键盘弹起时剩余空间变小：内容区按可用高度收缩并内部滚动，
+                        // 按钮区始终留在屏幕内（避免「保存」被键盘顶出可见区）
+                        .weight(1f, fill = false)
                         .padding(horizontal = Spacing.lg, vertical = Spacing.lg)
                         .then(
                             // 内容过长时内部滚动，避免弹窗超出屏幕
@@ -110,6 +121,14 @@ fun IOSDialog(
                         content()
                     }
                 }
+
+                // 顶部细线，与内容区分隔
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(AppTheme.colors.separator)
+                )
 
                 // 按钮区：水平并排 + 竖直分隔线
                 Row(
@@ -164,14 +183,6 @@ fun IOSDialog(
                         }
                     }
                 }
-                // 顶部细线，与内容区分隔
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(AppTheme.colors.separator)
-                        .align(Alignment.Start)
-                )
             }
         }
     }

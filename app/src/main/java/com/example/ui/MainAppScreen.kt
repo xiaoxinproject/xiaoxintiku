@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.example.util.QuizBackupHelper
 import com.example.util.WebDavClient
+import com.example.sync.WebDavSyncScheduler
 import com.example.util.WebDavSyncSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -58,36 +59,11 @@ fun MainAppScreen(viewModel: QuizViewModel) {
 
     val context = LocalContext.current
 
-    // 定期自动同步 WebDAV（前台运行期间按间隔检查，到期且配置完整时自动备份上传）
+    // 交由 WorkManager 调度后台周期性 WebDAV 自动备份（切后台/锁屏不中断）
     LaunchedEffect(Unit) {
-        delay(5_000L)
-        while (true) {
-            val cfg = WebDavSyncSettings.load(context)
-            val currentDocs = viewModel.documents.value
-            if (WebDavSyncSettings.isSyncDue(cfg) && currentDocs.isNotEmpty()) {
-                val currentAttempts = viewModel.attempts.value
-                val currentMastered = viewModel.masteredQuestions.value
-                val payload = withContext(Dispatchers.Default) {
-                    QuizBackupHelper.serializeBackup(currentDocs, currentAttempts, currentMastered)
-                }
-                val result = WebDavClient.uploadBackupSuspend(
-                    serverUrl = cfg.url,
-                    username = cfg.user,
-                    password = cfg.pass,
-                    jsonContent = payload
-                )
-                result.fold(
-                    onSuccess = {
-                        WebDavSyncSettings.recordSyncResult(context, true, "已自动备份 ${currentDocs.size} 个题库")
-                    },
-                    onFailure = { err ->
-                        WebDavSyncSettings.recordSyncResult(context, false, err.message ?: "网络异常")
-                    }
-                )
-            }
-            // 每 15 分钟检查一次是否到达同步周期
-            delay(15L * 60L * 1000L)
-        }
+        val cfg = WebDavSyncSettings.load(context)
+        WebDavSyncScheduler.schedule(context, cfg.autoSyncEnabled && cfg.isComplete, cfg.intervalHours)
+        WebDavSyncScheduler.enqueueIfDue(context)
     }
 
     val hazeState = remember { HazeState() }

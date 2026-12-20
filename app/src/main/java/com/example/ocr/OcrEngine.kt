@@ -54,7 +54,7 @@ enum class OcrEngineType(
 
     companion object {
         fun fromName(name: String?): OcrEngineType =
-            entries.firstOrNull { it.name == name } ?: MLKIT
+            entries.firstOrNull { it.name == name } ?: PADDLE_OCR
     }
 }
 

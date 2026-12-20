@@ -23,7 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.PictureAsPdf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +48,34 @@ fun HistoryScreen(viewModel: QuizViewModel) {
     val context = LocalContext.current
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var pendingPdfTarget by remember { mutableStateOf<Pair<com.example.data.QuizDocument, com.example.data.QuizAttempt>?>(null) }
+
+    val historyPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        val target = pendingPdfTarget
+        pendingPdfTarget = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (target == null) {
+            Toast.makeText(context, "无法导出：源文档已被删除", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        viewModel.exportQuizToPdf(target.first, target.second, out)
+                    } ?: false
+                }.getOrDefault(false)
+            }
+            Toast.makeText(
+                context,
+                if (ok) "PDF 报告导出成功" else "PDF 导出失败",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     if (attempts.isEmpty()) {
         Box(
@@ -72,7 +102,7 @@ fun HistoryScreen(viewModel: QuizViewModel) {
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         contentPadding = PaddingValues(bottom = Spacing.lg)
     ) {
-        items(attempts) { att ->
+        items(attempts, key = { it.id }) { att ->
             val relatedDoc = remember(documents, att.documentId) {
                 documents.find { it.id == att.documentId }
             }
@@ -125,33 +155,13 @@ fun HistoryScreen(viewModel: QuizViewModel) {
                         )
                     }
 
-                    val historyPdfLauncher = rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.CreateDocument("application/pdf")
-                    ) { uri: Uri? ->
-                        uri?.let {
-                            if (relatedDoc != null) {
-                                try {
-                                    val outputStream = context.contentResolver.openOutputStream(it)
-                                    if (outputStream != null) {
-                                        viewModel.exportQuizToPdf(relatedDoc, att, outputStream)
-                                        outputStream.close()
-                                        Toast.makeText(context, "PDF 报告导出成功", Toast.LENGTH_SHORT).show()
-                                    }
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
-                                }
-                            } else {
-                                Toast.makeText(context, "无法导出：源文档已被删除", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-
                     if (relatedDoc != null) {
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(Radius.pill))
                                 .clickable {
+                                    pendingPdfTarget = relatedDoc to att
                                     historyPdfLauncher.launch("学习报告_${relatedDoc.title}_${att.score}分.pdf")
                                 },
                             contentAlignment = Alignment.Center

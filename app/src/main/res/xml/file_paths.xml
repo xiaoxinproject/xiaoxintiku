@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 拍照 OCR：相机写入缓存目录的全分辨率照片 -->
+    <cache-path name="ocr_capture" path="ocr_capture/" />
+    <!-- 题库分享：导出的 .xxt 题库包 -->
+    <cache-path name="xxt_share" path="xxt_share/" />
+    <!-- 备份/其它导出文件 -->
+    <cache-path name="export_share" path="." />
+</paths>

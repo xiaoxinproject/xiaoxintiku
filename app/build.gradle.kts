@@ -15,8 +15,8 @@ android {
     // PP-OCRv6 SDK 要求 minSdk 26（Android 8.0）
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 3
+    versionName = "1.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -128,11 +128,14 @@ dependencies {
   implementation(libs.opencv.android)
   // Liquid Glass 背景模糊（模糊其后方内容，API 31+ 走真模糊）
   implementation(libs.haze)
+  // 后台定时同步与长任务队列（切后台/锁屏不中断）
+  implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.play.services.location)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)
+  testImplementation(libs.org.json)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
   testImplementation(libs.roborazzi)

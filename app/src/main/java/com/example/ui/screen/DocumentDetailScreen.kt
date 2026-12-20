@@ -26,6 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1085,67 +1089,291 @@ fun QuestionEditCard(
 @Composable
 fun MarkdownRenderer(text: String) {
     val scrollState = rememberScrollState()
+    val blocks = remember(text) { MarkdownParser.parseBlocks(text) }
+    val primary = MaterialTheme.colorScheme.primary
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
     ) {
-        val lines = text.split("\n")
-        lines.forEach { line ->
-            val trimmedLine = line.trim()
-            if (trimmedLine.isEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-            } else if (trimmedLine.startsWith("###")) {
-                val header = trimmedLine.removePrefix("###").trim().replace("**", "").replace("*", "")
-                Text(
-                    text = "· $header",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
-                )
-            } else if (trimmedLine.startsWith("##")) {
-                val header = trimmedLine.removePrefix("##").trim().replace("**", "").replace("*", "")
-                Text(
-                    text = "■ $header",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
-                )
-            } else if (trimmedLine.startsWith("#")) {
-                val header = trimmedLine.removePrefix("#").trim().replace("**", "").replace("*", "")
-                Text(
-                    text = "★ $header",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
-                )
-            } else if (trimmedLine.startsWith("-") || trimmedLine.startsWith("*")) {
-                val body = trimmedLine.substring(1).trim()
-                Row(modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp)) {
-                    Text("•", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 6.dp))
+        blocks.forEach { block ->
+            when (block) {
+                is MdBlock.Spacer -> Spacer(modifier = Modifier.height(6.dp))
+                is MdBlock.Heading -> {
+                    val prefix = when (block.level) {
+                        1 -> "★ "
+                        2 -> "■ "
+                        else -> "· "
+                    }
+                    val fontSize = when (block.level) {
+                        1 -> 19.sp
+                        2 -> 17.sp
+                        else -> 15.sp
+                    }
+                    val topPad = when (block.level) {
+                        1 -> 18.dp
+                        2 -> 14.dp
+                        else -> 10.dp
+                    }
                     Text(
-                        text = parseBoldText(body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = buildMarkdownAnnotatedString(
+                            text = prefix + block.text,
+                            codeBackground = surfaceVariant,
+                            mathColor = primary,
+                        ),
+                        fontSize = fontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = primary,
+                        modifier = Modifier.padding(top = topPad, bottom = 4.dp),
                     )
                 }
-            } else {
-                Text(
-                    text = parseBoldText(trimmedLine),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(vertical = 3.dp)
-                )
+                is MdBlock.BulletItem -> {
+                    Row(modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp)) {
+                        Text(
+                            "•",
+                            fontWeight = FontWeight.Bold,
+                            color = primary,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            text = buildMarkdownAnnotatedString(
+                                text = block.text,
+                                codeBackground = surfaceVariant,
+                                mathColor = primary,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onSurface,
+                        )
+                    }
+                }
+                is MdBlock.OrderedItem -> {
+                    Row(modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp)) {
+                        Text(
+                            "${block.index}.",
+                            fontWeight = FontWeight.SemiBold,
+                            color = primary,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            text = buildMarkdownAnnotatedString(
+                                text = block.text,
+                                codeBackground = surfaceVariant,
+                                mathColor = primary,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onSurface,
+                        )
+                    }
+                }
+                is MdBlock.Quote -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(surfaceVariant.copy(alpha = 0.45f))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(20.dp)
+                                .background(primary, RoundedCornerShape(2.dp)),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = buildMarkdownAnnotatedString(
+                                text = block.text,
+                                codeBackground = surfaceVariant,
+                                mathColor = primary,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onSurfaceVariant,
+                        )
+                    }
+                }
+                is MdBlock.CodeBlock -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(surfaceVariant.copy(alpha = 0.7f))
+                            .border(0.5.dp, outline, RoundedCornerShape(8.dp))
+                            .padding(10.dp),
+                    ) {
+                        if (block.language.isNotBlank()) {
+                            Text(
+                                text = block.language,
+                                fontSize = 11.sp,
+                                color = onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 4.dp),
+                            )
+                        }
+                        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            Text(
+                                text = block.code,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                color = onSurface,
+                            )
+                        }
+                    }
+                }
+                is MdBlock.MathBlock -> {
+                    val readable = remember(block.latex) { MarkdownParser.renderLatexToReadable(block.latex) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(primary.copy(alpha = 0.06f))
+                            .border(0.5.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = readable,
+                            fontFamily = FontFamily.Serif,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 15.sp,
+                            color = onSurface,
+                        )
+                    }
+                }
+                is MdBlock.Table -> {
+                    MarkdownTableView(
+                        headers = block.headers,
+                        rows = block.rows,
+                        headerBackground = primary.copy(alpha = 0.10f),
+                        borderColor = outline,
+                        codeBackground = surfaceVariant,
+                        mathColor = primary,
+                        textColor = onSurface,
+                    )
+                }
+                is MdBlock.Paragraph -> {
+                    Text(
+                        text = buildMarkdownAnnotatedString(
+                            text = block.text,
+                            codeBackground = surfaceVariant,
+                            mathColor = primary,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurface,
+                        modifier = Modifier.padding(vertical = 3.dp),
+                    )
+                }
             }
         }
     }
 }
 
-// Clean bold formatting extractor
+@Composable
+private fun MarkdownTableView(
+    headers: List<String>,
+    rows: List<List<String>>,
+    headerBackground: Color,
+    borderColor: Color,
+    codeBackground: Color,
+    mathColor: Color,
+    textColor: Color,
+) {
+    val cellMinWidth = 96.dp
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .horizontalScroll(rememberScrollState())
+            .clip(RoundedCornerShape(6.dp))
+            .border(0.8.dp, borderColor, RoundedCornerShape(6.dp)),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .background(headerBackground)
+                    .border(0.5.dp, borderColor),
+            ) {
+                headers.forEach { cell ->
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = cellMinWidth, max = 220.dp)
+                            .border(0.5.dp, borderColor)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = buildMarkdownAnnotatedString(cell, codeBackground, mathColor),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = textColor,
+                        )
+                    }
+                }
+            }
+            rows.forEach { row ->
+                Row(modifier = Modifier.border(0.5.dp, borderColor)) {
+                    row.forEach { cell ->
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = cellMinWidth, max = 220.dp)
+                                .border(0.5.dp, borderColor)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = buildMarkdownAnnotatedString(cell, codeBackground, mathColor),
+                                fontSize = 13.sp,
+                                color = textColor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun buildMarkdownAnnotatedString(
+    text: String,
+    codeBackground: Color,
+    mathColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    val spans = MarkdownParser.parseInline(text)
+    for (span in spans) {
+        val start = length
+        append(span.text)
+        when (span.kind) {
+            MdSpanKind.BOLD -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
+            MdSpanKind.ITALIC -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+            MdSpanKind.CODE -> addStyle(
+                SpanStyle(
+                    fontFamily = FontFamily.Monospace,
+                    background = codeBackground,
+                    fontSize = 12.sp,
+                ),
+                start,
+                length,
+            )
+            MdSpanKind.MATH -> addStyle(
+                SpanStyle(
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    color = mathColor,
+                ),
+                start,
+                length,
+            )
+            MdSpanKind.TEXT -> Unit
+        }
+    }
+}
+
+// Clean bold formatting extractor (retained for compatibility)
 fun parseBoldText(text: String): String {
-    // Just a clean string replacement of ** to avoid styling overhead while remaining super scannable
-    return text.replace("**", "")
+    return MarkdownParser.parseInline(text).joinToString("") { it.text }
 }

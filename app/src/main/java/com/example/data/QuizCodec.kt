@@ -86,7 +86,11 @@ object QuizCodec {
 
     /** 反序列化作答记录；失败返回空表。 */
     fun decodeAnswers(json: String): Map<Int, UserQuizAnswer> = try {
-        answersAdapter.fromJson(json)?.mapKeys { it.key.toIntOrNull() ?: 0 } ?: emptyMap()
+        answersAdapter.fromJson(json)
+            ?.entries
+            ?.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }
+            ?.toMap()
+            ?: emptyMap()
     } catch (e: Exception) {
         Log.e(TAG, "解析作答 JSON 失败，已降级为空表", e)
         emptyMap()
@@ -97,7 +101,10 @@ object QuizCodec {
      * 用于需要区分「解析失败」与「确实没有作答」的场景（如 PDF 导出的新旧格式回退）。
      */
     fun decodeAnswersOrNull(json: String): Map<Int, UserQuizAnswer>? = try {
-        answersAdapter.fromJson(json)?.mapKeys { it.key.toIntOrNull() ?: 0 }
+        answersAdapter.fromJson(json)
+            ?.entries
+            ?.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v } }
+            ?.toMap()
     } catch (e: Exception) {
         null
     }
@@ -105,8 +112,9 @@ object QuizCodec {
     /** 解析旧版作答格式（值为选项下标数字）；失败返回 null。 */
     fun decodeLegacyAnswersOrNull(json: String): Map<Int, Int>? = try {
         legacyAnswersAdapter.fromJson(json)
-            ?.mapKeys { it.key.toIntOrNull() ?: 0 }
-            ?.mapValues { it.value.toInt() }
+            ?.entries
+            ?.mapNotNull { (k, v) -> k.toIntOrNull()?.let { it to v.toInt() } }
+            ?.toMap()
     } catch (e: Exception) {
         null
     }

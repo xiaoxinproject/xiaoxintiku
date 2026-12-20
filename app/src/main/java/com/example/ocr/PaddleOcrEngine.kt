@@ -29,6 +29,7 @@ class PaddleOcrEngine(private val context: Context) : OcrEngine {
 
         // 与 ppocr-sdk 约定的 assets 路径保持一致
         const val DET_MODEL = "models/det/inference.onnx"
+        const val DET_CONFIG = "models/det/inference.yml"
         const val REC_MODEL = "models/rec/inference.onnx"
         const val REC_CONFIG = "models/rec/inference.yml"
     }
@@ -66,7 +67,8 @@ class PaddleOcrEngine(private val context: Context) : OcrEngine {
                 engineConfig = EngineConfig(numThreads = 4),
                 detModelAssetPath = DET_MODEL,
                 recModelAssetPath = REC_MODEL,
-                recConfigAssetPath = REC_CONFIG
+                recConfigAssetPath = REC_CONFIG,
+                detConfigAssetPath = DET_CONFIG
             )
             Log.i(TAG, "PP-OCRv6 加载完成，冷启动 ${created.coldLoadTimeMs}ms")
             ocr = created
