@@ -131,3 +131,6 @@
 
 # 本应用的 OCR 抽象层与两个引擎实现
 -keep class com.example.ocr.** { *; }
+
+# 保留导入导出数据模型与 KSP 生成的 Moshi Adapter，避免 List<XxtDocument> 泛型信息被 R8 裁剪
+-keep class com.example.importer.** { *; }

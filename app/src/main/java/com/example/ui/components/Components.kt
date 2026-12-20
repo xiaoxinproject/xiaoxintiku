@@ -34,8 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.Radius
@@ -109,7 +111,10 @@ fun PillButton(
     modifier: Modifier = Modifier,
     style: PillButtonStyle = PillButtonStyle.Primary,
     enabled: Boolean = true,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    horizontalPadding: Dp = Spacing.lg,
+    buttonHeight: Dp = 50.dp,
+    textStyle: TextStyle = MaterialTheme.typography.labelLarge
 ) {
     val colors = MaterialTheme.colorScheme
     val app = AppTheme.colors
@@ -126,7 +131,7 @@ fun PillButton(
 
     Row(
         modifier = modifier
-            .height(50.dp)
+            .height(buttonHeight)
             .clip(shape)
             .background(bg.copy(alpha = bg.alpha * alpha))
             .clickable(
@@ -135,19 +140,22 @@ fun PillButton(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = Spacing.lg),
+            .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = fg.copy(alpha = alpha), modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(Spacing.xs))
+            Spacer(Modifier.width(Spacing.xxs + 2.dp))
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = textStyle,
             fontWeight = FontWeight.SemiBold,
-            color = fg.copy(alpha = alpha)
+            color = fg.copy(alpha = alpha),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
