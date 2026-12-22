@@ -274,7 +274,7 @@ xiaoxintiku/
 - [ZXing](https://github.com/zxing/zxing) — Apache-2.0
 - AndroidX / Jetpack Compose / Room / OkHttp / Moshi — Apache-2.0
 
-本项目代码仅供学习与个人使用，请遵守所接入 AI 服务的各自使用条款。
+本项目代码以 [MIT License](LICENSE) 开源；上文所列第三方组件仍适用其各自许可证。请遵守所接入 AI 服务的各自使用条款。
 
 ---
 
