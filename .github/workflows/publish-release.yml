@@ -1,0 +1,40 @@
+name: Publish v2.5.2 Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: "contains(github.event.head_commit.message, 'publish v2.5.2 release')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify APK
+        env:
+          APK_URL: https://aka.doubaocdn.com/s/Xgdgc5UiK5
+          APK_SHA256: feffd145ce894045d54136994470f8c3d35dcd6f2a7ab5f0de53c521b292e543
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 -o xiaoxintiku-v2.5.2-arm64-release.apk "$APK_URL"
+          echo "$APK_SHA256  xiaoxintiku-v2.5.2-arm64-release.apk" | sha256sum -c -
+          ls -lh xiaoxintiku-v2.5.2-arm64-release.apk
+      - name: Write release notes
+        run: |
+          echo 'IyMg5bCP5paw6aKY5bqTIEZsdXR0ZXIg5a6J5Y2T54mIIHYyLjUuMgoK5pys5qyh5pu05paw6IGa54SmICoq6JOd54mZ5o6l5pS255WM6Z2i44CB6K6+5aSH6L+H5ruk5LiO5YiX6KGo5rua5Yqo5L2T6aqMKirvvIzlubbljIXlkKsgdjIuNS4xIOeahOWFqOmDqOWKn+iDveOAggoKIyMjIPCfk6Yg5a6J6KOF5YyFCi0g5paH5Lu277yaYHhpYW94aW50aWt1LXYyLjUuMi1hcm02NC1yZWxlYXNlLmFwa2AKLSDlpKflsI/vvJrnuqYgMTE0LjkgTULvvIgxMTQsOTI1LDU4NCDlrZfoioLvvIkKLSDns7vnu5/opoHmsYLvvJpBbmRyb2lkIDguMO+8iEFQSSAyNu+8ieWPiuS7peS4iu+8jGFybTY0LXY4YQotIFNIQS0yNTbvvJpgZmVmZmQxNDVjZTg5NDA0NWQ1NDEzNjk5NDQ3MGY4YzNkMzVkY2Q2ZjJhN2FiNWYwZGU1M2M1MjFiMjkyZTU0M2AKLSDor7TmmI7vvJrkvb/nlKggQW5kcm9pZCDosIPor5Xnrb7lkI3mnoTlu7rvvIzpgILlkIjnm7TmjqXlronoo4XkvZPpqowKCiMjIyDinKggdjIuNS4yIOabtOaWsOWGheWuuQotIOiTneeJmeaOpeaUtuaooeW8j+aBouWkjee7n+S4gOeahOmhtumDqOmbt+i+vuazoue6uSBIZXJvIOWNoeeJh+inhuinie+8jOS4juWPkemAgeerr+iuvuiuoeS4gOiHtAotIOi/h+a7pOW8seS/oeWPt++8iFJTU0kgPCAtODIgZEJt77yJ5Y+K5peg5ZCN56ew55qE5pyq55+l6K6+5aSH77yM5LuF5peg5p2h5Lu25L+d55WZ5bm/5pKt5bCP5paw6aKY5bqT5o6l5pS25pyN5Yqh55qE6K6+5aSHCi0g5omT5byA5o6l5pS255WM6Z2i55qE6K6+5aSH5Lul44CM5o6l5pS25Lit44CN5qCH6K+G572u6aG25bm26auY5Lqu5bGV56S677yb6K6+5aSH5YiX6KGo6ZmQ5Yi25pyA5aSn6auY5bqm77yIMjYwcHjvvInlubbmlK/mjIHljLrln5/lhoXkuIrkuIvmu5HliqjpgInmi6kKCiMjIyDwn6epIOW3suWMheWQq+eahCB2Mi41LjEg6IO95YqbCi0g5Y6f55SfIE9OTlggUnVudGltZSDnq6/kvqcgKipQUC1PQ1J2Nu+8iGRldCArIHJlYyArIENUQ++8ieecn+emu+e6v+aOqOeQhioqCi0g5Y6f55SfIEJMRSDlj4zlkJHkvKDpopjlupPvvIjlpJborr7lub/mkq0gKyBHQVRUIFNlcnZlcuOAgeWKqOaAgSBNVFUg5YiG54mH44CB5aSa6aKY5bqT5omT5YyF55u05Lyg77yJCi0gUERGIOWvvOWHuuaOkueJiOWNh+e6p++8iOmimOW5suWbvueJh+OAgeivleWNt+aKrOWktOS/oeaBr+agj+OAgeWkmumimOWei+WIhue7hOOAgemhteiEmumhteegge+8iQotIOWFqOmHjyBBSSDpopjlupPotKjmo4DkuI7kv67mlLnliY3lkI4gRGlmZiDlr7nmr5TpooTop4gKLSBBSSDliIbmrrXlh7rpopjkuI7mlq3ngrnkv53miqTjgIHlpJrmnI3liqHllYblpJrmqKHlnovorqHotLnjgIFGU1JTIHY0LjUg6Ze06ZqU6YeN5aSN44CBV2ViREFWIOS6keWQjOatpeOAgWAueHh0YCB2MiDlvZLmoaPvvIhTSEEtMjU2IOagoemqjO+8iQoKIyMjIPCfp6og6aqM6K+B5oOF5Ya1Ci0gYGZsdXR0ZXIgYW5hbHl6ZWDvvJowIGVycm9yIC8gMCB3YXJuaW5n77yINDIg5p2hIGluZm/vvIkKLSBgZmx1dHRlciB0ZXN0YO+8mjcg6aG55Y2V5YWD5rWL6K+V5YWo6YOo6YCa6L+HCi0gQVBLIOagoemqjO+8mmBhcGtzaWduZXJgIHYyIOetvuWQjemqjOivgemAmui/h++8m+WMheWQjSBgY29tLnhpYW94aW50aWt1LmZsdXR0ZXJg77yMdmVyc2lvbkNvZGUgMjUy77yMdmVyc2lvbk5hbWUgMi41LjLvvIxtaW5TZGsgMjYgLyB0YXJnZXRTZGsgMzY=' | base64 -d > release_notes.md
+          head -4 release_notes.md
+      - name: Remove temporary release workflow
+        run: |
+          set -euo pipefail
+          git config user.name "xiaoxinproject"
+          git config user.email "xiaoxinproject@users.noreply.github.com"
+          git rm -q .github/workflows/publish-release.yml
+          git commit -q -m "chore: 清理发布工作流"
+          git push origin HEAD:main
+      - name: Create GitHub release v2.5.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v2.5.2 xiaoxintiku-v2.5.2-arm64-release.apk --title "小新题库 v2.5.2" --notes-file release_notes.md --target main
+          gh release view v2.5.2 --json tagName,name,url,assets
