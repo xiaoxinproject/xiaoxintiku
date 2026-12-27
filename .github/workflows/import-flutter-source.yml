@@ -1,0 +1,29 @@
+name: Import Flutter source
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.event.head_commit.message == 'chore: bootstrap flutter source import'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repository content with v2.5.1 Flutter source
+        env:
+          SRC_ZIP_URL: https://aka.doubaocdn.com/s/rJ5KfCnPBp
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/src.zip "$SRC_ZIP_URL"
+          unzip -tq /tmp/src.zip
+          rm -rf /tmp/src && mkdir -p /tmp/src && unzip -q /tmp/src.zip -d /tmp/src
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/src/. .
+          rm -rf .github
+          chmod +x android/gradlew
+          git config user.name "xiaoxinproject"
+          git config user.email "xiaoxinproject@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: 迁移为 Flutter 版小新题库 v2.5.1"
+          git push origin HEAD:main
