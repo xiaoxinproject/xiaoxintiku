@@ -10,7 +10,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';
 
-/// 蓝牙传题库 / 接收题库（flutter_blue_plus 扫描 + 动态 MTU 分片发送 + 原生 GATT Server 接收广播）
+/// 蓝牙传题库 / 接收题库（flutter_blue_plus 扫描 + 弱信号/未知设备过滤 + 限高滚动 + 动态 MTU 分片 + 原生 GATT Server 接收广播）
 class BtShareScreen extends StatefulWidget {
   final AppState state;
   final bool receiveMode;
@@ -33,6 +33,9 @@ class _BtShareScreenState extends State<BtShareScreen>
       MethodChannel('com.xiaoxintiku.flutter/ble_peripheral');
   static final Guid _serviceUuid = Guid('0000ffe0-0000-1000-8000-00805f9b34fb');
   static final Guid _charUuid = Guid('0000ffe1-0000-1000-8000-00805f9b34fb');
+
+  /// 过滤弱信号阈值（dBm），低于此值且非小新题库接收端将被忽略
+  static const int _minRssi = -82;
 
   late bool _receiveMode;
   late final Set<String> _selectedBankIds;
@@ -72,13 +75,20 @@ class _BtShareScreenState extends State<BtShareScreen>
       if (!mounted) return;
       final map = <String, ScanResult>{};
       for (final r in list) {
+        final isReceiver = _isAdvertisingReceiver(r);
+        // 打开了接收界面的设备（广播了小新题库 UUID）无条件保留；
+        // 其他设备过滤掉弱信号和无名称的未知设备
+        if (!isReceiver) {
+          if (r.rssi < _minRssi) continue;
+          if (!_hasDeviceName(r)) continue;
+        }
         map[r.device.remoteId.str] = r;
       }
       final sorted = map.values.toList()
         ..sort((a, b) {
-          final aMatch = _isXiaoxintikuDevice(a) ? 1 : 0;
-          final bMatch = _isXiaoxintikuDevice(b) ? 1 : 0;
-          if (aMatch != bMatch) return bMatch - aMatch;
+          final pa = _devicePriority(a);
+          final pb = _devicePriority(b);
+          if (pa != pb) return pb - pa;
           return b.rssi.compareTo(a.rssi);
         });
       setState(() => _results = sorted);
@@ -139,14 +149,14 @@ class _BtShareScreenState extends State<BtShareScreen>
       setState(() {
         _advertising = started;
         _statusTip = started
-            ? '正在广播小新题库接收服务，等待对方发送…'
-            : '当前设备不支持 BLE 外设广播，可改用下方 XXT2 口令粘贴导入';
+            ? '已开启接收广播，等待附近设备发送…'
+            : '当前设备不支持 BLE 外设广播，可改用下方口令粘贴导入';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _advertising = false;
-        _statusTip = '未能启动 BLE 广播，可改用下方 XXT2 口令粘贴导入';
+        _statusTip = '未能启动 BLE 广播，可改用下方口令粘贴导入';
       });
     }
   }
@@ -160,26 +170,40 @@ class _BtShareScreenState extends State<BtShareScreen>
     }
   }
 
-  bool _isXiaoxintikuDevice(ScanResult r) {
-    final name = _displayName(r).toLowerCase();
-    return r.advertisementData.serviceUuids.contains(_serviceUuid) ||
-        name.contains('xiaoxin') ||
-        name.contains('小新');
+  bool _isAdvertisingReceiver(ScanResult r) =>
+      r.advertisementData.serviceUuids.contains(_serviceUuid);
+
+  bool _hasDeviceName(ScanResult r) =>
+      r.device.platformName.trim().isNotEmpty ||
+      r.advertisementData.advName.trim().isNotEmpty;
+
+  int _devicePriority(ScanResult r) {
+    if (_isAdvertisingReceiver(r)) return 2;
+    final name = _rawName(r).toLowerCase();
+    if (name.contains('xiaoxin') || name.contains('小新')) return 1;
+    return 0;
+  }
+
+  bool _isXiaoxintikuDevice(ScanResult r) => _devicePriority(r) > 0;
+
+  String _rawName(ScanResult r) {
+    final n1 = r.device.platformName.trim();
+    if (n1.isNotEmpty) return n1;
+    return r.advertisementData.advName.trim();
   }
 
   String _displayName(ScanResult r) {
-    final n1 = r.device.platformName.trim();
-    if (n1.isNotEmpty) return n1;
-    final n2 = r.advertisementData.advName.trim();
-    if (n2.isNotEmpty) return n2;
+    final n = _rawName(r);
+    if (n.isNotEmpty) return n;
+    if (_isAdvertisingReceiver(r)) return '附近小新题库';
     final idStr = r.device.remoteId.str;
-    return '未知设备 (${idStr.substring(idStr.length > 5 ? idStr.length - 5 : 0)})';
+    return '设备 (${idStr.substring(idStr.length > 5 ? idStr.length - 5 : 0)})';
   }
 
   String _signalLabel(int rssi) {
     if (rssi >= -65) return '信号强 ($rssi dBm)';
-    if (rssi >= -82) return '信号中 ($rssi dBm)';
-    return '信号弱 ($rssi dBm)';
+    if (rssi >= -76) return '信号中 ($rssi dBm)';
+    return '信号较弱 ($rssi dBm)';
   }
 
   List<QuestionBank> get _pickedBanks =>
@@ -370,6 +394,81 @@ class _BtShareScreenState extends State<BtShareScreen>
     }
   }
 
+  /// 统一发送与接收模式的顶部雷达 Hero 卡片
+  Widget _buildHeroCard({
+    required AppPalette p,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required List<String> pills,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+      decoration: BoxDecoration(
+        color: p.bar,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 56,
+            width: 56,
+            child: AnimatedBuilder(
+              animation: _pulseCtrl,
+              builder: (_, __) => Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 24 + 30 * _pulseCtrl.value,
+                    height: 24 + 30 * _pulseCtrl.value,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white
+                            .withValues(alpha: 0.55 * (1 - _pulseCtrl.value)),
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                  Icon(icon, color: onBarColor(p), size: 26),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: onBarColor(p),
+            ),
+          ),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: onBarColor(p).withValues(alpha: 0.78),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (int i = 0; i < pills.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                _heroPill(pills[i], p),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
@@ -406,6 +505,46 @@ class _BtShareScreenState extends State<BtShareScreen>
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
           if (_receiveMode) ...[
+            _buildHeroCard(
+              p: p,
+              icon: _advertising
+                  ? Icons.bluetooth_connected_rounded
+                  : Icons.bluetooth_searching_rounded,
+              title: _advertising ? '正在等待接收题库' : '等待开启接收',
+              subtitle: _advertising
+                  ? '对方打开「蓝牙传题库」即可发现本机'
+                  : '开启广播后可被附近小新题库优先识别',
+              pills: [
+                _advertising ? '接收端在线' : '未广播',
+                '自动接收导入',
+              ],
+            ),
+            if (_statusTip.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              GlassCard(
+                palette: p,
+                surfaceMode: s.settings.surfaceMode,
+                borderRadius: BorderRadius.circular(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _statusTip,
+                        style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                      ),
+                    ),
+                    if (!_advertising) ...[
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: _startAdvertising,
+                        child: PillBadge(text: '开启广播', color: p.bar),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             GlassCard(
               palette: p,
               surfaceMode: s.settings.surfaceMode,
@@ -413,41 +552,15 @@ class _BtShareScreenState extends State<BtShareScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        _advertising
-                            ? Icons.bluetooth_connected_rounded
-                            : Icons.bluetooth_disabled_rounded,
-                        size: 20,
-                        color: _advertising ? const Color(0xFF10B981) : p.textMuted,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _advertising ? 'GATT 接收服务运行中' : '等待接收题库',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: p.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (!_advertising)
-                        GestureDetector(
-                          onTap: _startAdvertising,
-                          child: PillBadge(text: '开启广播', color: p.bar),
-                        ),
-                    ],
-                  ),
-                  if (_statusTip.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _statusTip,
-                      style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                  Text(
+                    '口令码导入',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary,
                     ),
-                  ],
-                  const SizedBox(height: 12),
+                  ),
+                  const SizedBox(height: 10),
                   TextField(
                     maxLines: 4,
                     onChanged: (v) => _code = v,
@@ -469,63 +582,15 @@ class _BtShareScreenState extends State<BtShareScreen>
               ),
             ),
           ] else ...[
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-              decoration: BoxDecoration(
-                color: p.bar,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 54,
-                    width: 54,
-                    child: AnimatedBuilder(
-                      animation: _pulseCtrl,
-                      builder: (_, __) => Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: 24 + 28 * _pulseCtrl.value,
-                            height: 24 + 28 * _pulseCtrl.value,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(
-                                    alpha: 0.55 * (1 - _pulseCtrl.value)),
-                                width: 1.5,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.bluetooth_searching_rounded,
-                            color: onBarColor(p),
-                            size: 26,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _scanning ? '正在搜寻附近蓝牙设备' : '扫描完成',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: onBarColor(p),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _heroPill('已选 ${picked.length} 个题库', p),
-                      const SizedBox(width: 8),
-                      _heroPill('共 $_pickedQuestionCount 题', p),
-                    ],
-                  ),
-                ],
-              ),
+            _buildHeroCard(
+              p: p,
+              icon: Icons.bluetooth_searching_rounded,
+              title: _scanning ? '正在搜寻附近设备' : '扫描完成',
+              subtitle: '请让对方打开「导入题库 → 蓝牙接收题库」',
+              pills: [
+                '已选 ${picked.length} 个题库',
+                '共 $_pickedQuestionCount 题',
+              ],
             ),
             if (_sending || _statusTip.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -571,7 +636,7 @@ class _BtShareScreenState extends State<BtShareScreen>
                         onTap: () =>
                             setState(() => _showAllDevices = !_showAllDevices),
                         child: PillBadge(
-                          text: _showAllDevices ? '全部设备' : '仅小新题库',
+                          text: _showAllDevices ? '全部设备' : '仅接收端',
                           color: p.bar,
                         ),
                       ),
@@ -588,81 +653,116 @@ class _BtShareScreenState extends State<BtShareScreen>
                   const SizedBox(height: 10),
                   if (visible.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Center(
                         child: Text(
                           _scanning
-                              ? '正在搜索附近 BLE 设备…'
-                              : '暂未发现设备，可点「重扫」重试',
-                          style: TextStyle(fontSize: 13, color: p.textMuted),
+                              ? '正在搜索附近的接收设备（已过滤弱信号与未知设备）…'
+                              : '暂未发现可用设备，请确认对方已打开接收界面后点「重扫」',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.5, color: p.textMuted),
                         ),
                       ),
                     )
                   else
-                    ...visible.map((r) {
-                      final match = _isXiaoxintikuDevice(r);
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Color.alphaBlend(
-                            p.bar.withValues(alpha: match ? 0.1 : 0.04),
-                            p.card,
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: match
-                                ? p.bar.withValues(alpha: 0.45)
-                                : p.line,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              match
-                                  ? Icons.school_rounded
-                                  : Icons.bluetooth_rounded,
-                              color: match ? p.bar : p.textMuted,
-                              size: 22,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      child: Scrollbar(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          primary: false,
+                          itemCount: visible.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (_, idx) {
+                            final r = visible[idx];
+                            final isRecv = _isAdvertisingReceiver(r);
+                            final match = _isXiaoxintikuDevice(r);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Color.alphaBlend(
+                                  p.bar.withValues(
+                                      alpha: isRecv
+                                          ? 0.14
+                                          : (match ? 0.09 : 0.04)),
+                                  p.card,
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isRecv
+                                      ? p.bar
+                                      : (match
+                                          ? p.bar.withValues(alpha: 0.45)
+                                          : p.line),
+                                  width: isRecv ? 1.3 : 1,
+                                ),
+                              ),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    _displayName(r),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.textPrimary,
+                                  Icon(
+                                    isRecv || match
+                                        ? Icons.school_rounded
+                                        : Icons.bluetooth_rounded,
+                                    color: isRecv || match ? p.bar : p.textMuted,
+                                    size: 22,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                _displayName(r),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: p.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            if (isRecv) ...[
+                                              const SizedBox(width: 6),
+                                              const PillBadge(
+                                                text: '接收中',
+                                                color: Color(0xFF10B981),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        Text(
+                                          _signalLabel(r.rssi),
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: p.textMuted,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  Text(
-                                    _signalLabel(r.rssi),
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: p.textMuted,
-                                    ),
+                                  MiniBtn(
+                                    label: '发送',
+                                    palette: p,
+                                    primary: true,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 8),
+                                    onTap:
+                                        _sending ? null : () => _sendToDevice(r),
                                   ),
                                 ],
                               ),
-                            ),
-                            MiniBtn(
-                              label: '发送',
-                              palette: p,
-                              primary: true,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 8),
-                              onTap: _sending ? null : () => _sendToDevice(r),
-                            ),
-                          ],
+                            );
+                          },
                         ),
-                      );
-                    }),
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -28,8 +28,8 @@
 前往 **[Releases 发布页](https://github.com/xiaoxinproject/xiaoxintiku/releases/latest)** 下载最新 APK：
 
 - **系统要求**：Android 8.0（API 26）及以上，arm64-v8a
-- **版本**：v2.5.1（versionCode 251）
-- **安装**：下载 `xiaoxintiku-v2.5.1-arm64-release.apk` 后直接安装；首次使用请在「设置 → AI 模型设置」中配置自己的模型服务商与 API Key
+- **版本**：v2.5.2（versionCode 252）
+- **安装**：下载 `xiaoxintiku-v2.5.2-arm64-release.apk` 后直接安装；首次使用请在「设置 → AI 模型设置」中配置自己的模型服务商与 API Key
 
 > 当前 Release 安装包使用 Android 调试签名构建，适合直接安装体验；自行二次分发前建议配置正式上传密钥。
 
@@ -118,7 +118,7 @@ flutter build apk --release --target-platform android-arm64
 
 完整更新记录见应用内「更新日志」页面或仓库的 [Releases](https://github.com/xiaoxinproject/xiaoxintiku/releases) 页面。
 
-**v2.5.1 亮点**：原生 ONNX Runtime 端侧 PP-OCRv6 真离线推理（det + rec + CTC）、BLE 原生双向传题库、PDF 试卷排版升级、全量 AI 质检与 Diff 预览。
+**v2.5.2 亮点**：蓝牙接收界面统一雷达波纹 Hero 视觉、过滤弱信号与无名称设备、「接收中」设备置顶高亮，设备列表限高可滑动；同时集成 PP-OCRv6 ONNX 端侧离线推理、BLE 原生双向传题库、PDF 试卷排版升级与全量 AI 质检。
 
 ## 📄 开源协议
 

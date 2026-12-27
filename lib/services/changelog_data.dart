@@ -15,6 +15,16 @@ class ChangelogEntry {
 /// 更新日志（2.2.0 之后全部更新已整合至 2.3.0）
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '2.5.2',
+    date: '2026-12-27',
+    headline: '优化蓝牙接收 UI、设备过滤与列表滚动体验',
+    changes: [
+      '蓝牙接收模式恢复统一的顶部雷达波纹 Hero 卡片视觉，与发送端设计一致',
+      '过滤弱信号（RSSI < -82 dBm）及无名称的未知设备，仅无条件保留广播小新题库接收服务的设备',
+      '打开接收界面的设备以「接收中」标识置顶并高亮展示；设备列表限制最大高度（260px）并支持区域内上下滑动选择',
+    ],
+  ),
+  ChangelogEntry(
     version: '2.5.1',
     date: '2026-12-27',
     headline: '接入原生 ONNX Runtime 实现端侧 PP-OCRv6（det + rec + CTC）真离线推理',
