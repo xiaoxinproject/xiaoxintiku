@@ -1,0 +1,84 @@
+name: Publish v2.5.1 Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: "contains(github.event.head_commit.message, 'publish v2.5.1 release')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify APK
+        env:
+          APK_URL: https://aka.doubaocdn.com/s/Yiy3AkdWD4
+          APK_SHA256: b1376a1c835599fa0fd9649fdb73320b5d09fb0a711d0e0e2daab554d2c086b1
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 -o xiaoxintiku-v2.5.1-arm64-release.apk "$APK_URL"
+          echo "$APK_SHA256  xiaoxintiku-v2.5.1-arm64-release.apk" | sha256sum -c -
+          ls -lh xiaoxintiku-v2.5.1-arm64-release.apk
+      - name: Write release notes
+        run: |
+          cat > release_notes.md <<'EOF'
+## 小新题库 Flutter 安卓版 v2.5.1
+
+本次为 **Flutter 版首个正式 Release**，集成了 2.2.0 → 2.5.1 的全部功能更新。
+
+### 📦 安装包
+- 文件：`xiaoxintiku-v2.5.1-arm64-release.apk`
+- 大小：约 114.9 MB
+- 系统要求：Android 8.0（API 26）及以上，arm64-v8a
+- SHA-256：`b1376a1c835599fa0fd9649fdb73320b5d09fb0a711d0e0e2daab554d2c086b1`
+- 说明：使用 Android 调试签名构建，适合直接安装体验
+
+### ✨ v2.5.1
+- 集成 `onnxruntime-android:1.23.0`，新增原生 Kotlin 推理引擎 `PpOcrEngine.kt`，端侧 **PP-OCRv6（det + rec + CTC）真离线推理**
+- 打通图像预处理、DB 概率图阈值化与连通域、unclip 外扩、按行排序、逐行裁剪与 Greedy CTC 解码
+- 模型字典自动读取 ONNX metadata 并回退 `inference.yml`，后台线程推理不阻塞界面
+- 本地模型导入升级为完整三件套（det / rec / inference.yml），删除后自动释放缓存会话
+
+### ✨ v2.5.0
+- **原生 BLE 双向传题库**：Android 原生外设广播 + GATT Server，支持动态 MTU 分片与多题库打包直传
+- **PDF 导出排版升级**：题干内嵌图片渲染、试卷抬头信息栏、多题型自动分组、A4 页脚页码
+- **AI 题库质检升级**：全量分批复核，新增修改前后 Diff 对比预览并支持逐项应用
+- 代码清理与全量静态核查
+
+### ✨ v2.3.0
+- **AI 制题双入口**：拍照生成（连续拍多张 / 相册多选）与文档生成（PDF / TXT / MD / DOC / DOCX / PPT / PPTX）
+- 图片题库与 `.xxt` v2 打包：题目图片一并传输还原
+- 外接键盘快捷键、平板横屏与大屏自适应
+- LaTeX 公式渲染全面加固（题干 / 选项 / 解析 / 挖空 / 已展开胶囊）
+- 错题重练 6 种模式、闪卡「AI 助手」、高频错题筛选标签
+- 修复选图闪退、AI 模型容错、异步 mounted 保护等问题
+
+### ✨ v2.2.0
+- **分段出题与断点保护**：长资料智能切段、自动拆批去重、每批写入快照，取消或异常不丢题
+- 三级解析兜底（剔除思考块、修复非法 LaTeX、截断抢救完整题目）与失败自动重试
+- 同供应商多模型配置与按模型计费、可搜索多选模型底栏
+- AI 等待界面重绘：三种材质动态卡片、极光背景与进度流线
+- 全界面毛玻璃弹窗统一重绘、题库集管理、学情按题库筛选
+- WebDAV 云同步（`.xxt` v2 + SHA-256）、Gemini 原生协议、DeepSeek 余额查询、Markdown/公式增强、PDF 导出
+
+### 🧪 验证情况
+- `flutter analyze`：0 error / 0 warning
+- `flutter test`：7 项单元测试全部通过
+- APK 校验：`apksigner` v2 签名验证通过，`aapt2` 包名 `com.xiaoxintiku.flutter`，versionCode 251，minSdk 26 / targetSdk 36
+EOF
+          cat release_notes.md | head -5
+      - name: Remove temporary release workflow
+        run: |
+          set -euo pipefail
+          git config user.name "xiaoxinproject"
+          git config user.email "xiaoxinproject@users.noreply.github.com"
+          git rm -q .github/workflows/publish-release.yml
+          git commit -q -m "chore: 清理发布工作流"
+          git push origin HEAD:main
+      - name: Create GitHub release v2.5.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v2.5.1 xiaoxintiku-v2.5.1-arm64-release.apk --title "小新题库 v2.5.1" --notes-file release_notes.md --target main
+          gh release view v2.5.1 --json tagName,name,url,assets
