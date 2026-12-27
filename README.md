@@ -1,4 +1,4 @@
-# 小新题库 · 小新 AI 题库
+# 小新题库
 
 <p align="center">
   <img src="assets/logo.svg" width="120" alt="小新题库 Logo" />
