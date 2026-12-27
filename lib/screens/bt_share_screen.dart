@@ -1,0 +1,765 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
+import '../models/models.dart';
+import '../services/share_code.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/mini_components.dart';
+
+/// 蓝牙传题库 / 接收题库（flutter_blue_plus 扫描 + 动态 MTU 分片发送 + 原生 GATT Server 接收广播）
+class BtShareScreen extends StatefulWidget {
+  final AppState state;
+  final bool receiveMode;
+  final List<String>? initialBankIds;
+
+  const BtShareScreen({
+    super.key,
+    required this.state,
+    this.receiveMode = false,
+    this.initialBankIds,
+  });
+
+  @override
+  State<BtShareScreen> createState() => _BtShareScreenState();
+}
+
+class _BtShareScreenState extends State<BtShareScreen>
+    with SingleTickerProviderStateMixin {
+  static const MethodChannel _peripheralChannel =
+      MethodChannel('com.xiaoxintiku.flutter/ble_peripheral');
+  static final Guid _serviceUuid = Guid('0000ffe0-0000-1000-8000-00805f9b34fb');
+  static final Guid _charUuid = Guid('0000ffe1-0000-1000-8000-00805f9b34fb');
+
+  late bool _receiveMode;
+  late final Set<String> _selectedBankIds;
+  bool _showAllDevices = true;
+  bool _scanning = false;
+  bool _advertising = false;
+  bool _sending = false;
+  String _statusTip = '';
+  String _code = '';
+  double _sendProgress = 0;
+  List<ScanResult> _results = [];
+  StreamSubscription<List<ScanResult>>? _scanSub;
+  StreamSubscription<bool>? _isScanningSub;
+  late final AnimationController _pulseCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _receiveMode = widget.receiveMode;
+    _selectedBankIds = {};
+    if (widget.initialBankIds != null && widget.initialBankIds!.isNotEmpty) {
+      _selectedBankIds.addAll(widget.initialBankIds!);
+    } else if (widget.state.banks.isNotEmpty) {
+      _selectedBankIds.add(widget.state.banks.first.id);
+    }
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..repeat();
+
+    _peripheralChannel.setMethodCallHandler(_handlePeripheralCall);
+
+    _isScanningSub = FlutterBluePlus.isScanning.listen((s) {
+      if (mounted) setState(() => _scanning = s);
+    });
+    _scanSub = FlutterBluePlus.scanResults.listen((list) {
+      if (!mounted) return;
+      final map = <String, ScanResult>{};
+      for (final r in list) {
+        map[r.device.remoteId.str] = r;
+      }
+      final sorted = map.values.toList()
+        ..sort((a, b) {
+          final aMatch = _isXiaoxintikuDevice(a) ? 1 : 0;
+          final bMatch = _isXiaoxintikuDevice(b) ? 1 : 0;
+          if (aMatch != bMatch) return bMatch - aMatch;
+          return b.rssi.compareTo(a.rssi);
+        });
+      setState(() => _results = sorted);
+    });
+
+    if (_receiveMode) {
+      _startAdvertising();
+    } else {
+      _startScan();
+    }
+  }
+
+  @override
+  void dispose() {
+    _peripheralChannel.setMethodCallHandler(null);
+    _stopAdvertising();
+    _scanSub?.cancel();
+    _isScanningSub?.cancel();
+    FlutterBluePlus.stopScan().catchError((_) {});
+    _pulseCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<dynamic> _handlePeripheralCall(MethodCall call) async {
+    if (call.method == 'onPayloadReceived') {
+      final args = call.arguments as Map?;
+      final payload = args?['payload']?.toString() ?? '';
+      final sender = args?['sender']?.toString() ?? '附近设备';
+      if (payload.isEmpty) return;
+      try {
+        final banks = ShareCodeService.decodeBanks(payload);
+        for (final b in banks) {
+          await widget.state.addOrUpdateBank(b);
+        }
+        if (!mounted) return;
+        final totalQ = banks.fold<int>(0, (sum, b) => sum + b.questions.length);
+        final msg = banks.length == 1
+            ? '已接收来自 $sender 的《${banks.first.title}》（$totalQ 题）'
+            : '已接收来自 $sender 的 ${banks.length} 个题库（共 $totalQ 题）';
+        setState(() => _statusTip = msg);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _statusTip = '收到数据包但解析失败：$e');
+      }
+    }
+  }
+
+  Future<void> _startAdvertising() async {
+    final ok = await _ensureBleReady(needAdvertise: true);
+    if (!ok) return;
+    try {
+      final started =
+          await _peripheralChannel.invokeMethod<bool>('startAdvertising') ?? false;
+      if (!mounted) return;
+      setState(() {
+        _advertising = started;
+        _statusTip = started
+            ? '正在广播小新题库接收服务，等待对方发送…'
+            : '当前设备不支持 BLE 外设广播，可改用下方 XXT2 口令粘贴导入';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _advertising = false;
+        _statusTip = '未能启动 BLE 广播，可改用下方 XXT2 口令粘贴导入';
+      });
+    }
+  }
+
+  Future<void> _stopAdvertising() async {
+    try {
+      await _peripheralChannel.invokeMethod<bool>('stopAdvertising');
+    } catch (_) {}
+    if (mounted) {
+      setState(() => _advertising = false);
+    }
+  }
+
+  bool _isXiaoxintikuDevice(ScanResult r) {
+    final name = _displayName(r).toLowerCase();
+    return r.advertisementData.serviceUuids.contains(_serviceUuid) ||
+        name.contains('xiaoxin') ||
+        name.contains('小新');
+  }
+
+  String _displayName(ScanResult r) {
+    final n1 = r.device.platformName.trim();
+    if (n1.isNotEmpty) return n1;
+    final n2 = r.advertisementData.advName.trim();
+    if (n2.isNotEmpty) return n2;
+    final idStr = r.device.remoteId.str;
+    return '未知设备 (${idStr.substring(idStr.length > 5 ? idStr.length - 5 : 0)})';
+  }
+
+  String _signalLabel(int rssi) {
+    if (rssi >= -65) return '信号强 ($rssi dBm)';
+    if (rssi >= -82) return '信号中 ($rssi dBm)';
+    return '信号弱 ($rssi dBm)';
+  }
+
+  List<QuestionBank> get _pickedBanks =>
+      widget.state.banks.where((b) => _selectedBankIds.contains(b.id)).toList();
+
+  int get _pickedQuestionCount =>
+      _pickedBanks.fold<int>(0, (sum, b) => sum + b.questions.length);
+
+  Future<bool> _ensureBleReady({bool needAdvertise = false}) async {
+    final perms = <Permission>[
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.locationWhenInUse,
+      if (needAdvertise) Permission.bluetoothAdvertise,
+    ];
+    final statuses = await perms.request();
+    final scanOk = statuses[Permission.bluetoothScan]?.isGranted == true ||
+        statuses[Permission.bluetoothScan]?.isLimited == true;
+    final connOk = statuses[Permission.bluetoothConnect]?.isGranted == true ||
+        statuses[Permission.bluetoothConnect]?.isLimited == true;
+    if (!scanOk && !connOk) {
+      if (mounted) {
+        setState(() => _statusTip = '未授予蓝牙扫描/连接权限，请在系统设置中开启');
+      }
+      return false;
+    }
+    BluetoothAdapterState state;
+    try {
+      state = await FlutterBluePlus.adapterState
+          .firstWhere((s) => s != BluetoothAdapterState.unknown)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      state = BluetoothAdapterState.unknown;
+    }
+    if (state != BluetoothAdapterState.on) {
+      if (mounted) {
+        setState(() => _statusTip = '请先打开手机蓝牙');
+      }
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _startScan() async {
+    if (_scanning) return;
+    setState(() {
+      _statusTip = '';
+      _results = [];
+    });
+    final ok = await _ensureBleReady();
+    if (!ok) return;
+    try {
+      _pulseCtrl
+        ..reset()
+        ..repeat();
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 12));
+    } catch (e) {
+      if (mounted) setState(() => _statusTip = '扫描失败：$e');
+    }
+  }
+
+  Future<void> _sendToDevice(ScanResult r) async {
+    final banks = _pickedBanks;
+    if (banks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先勾选至少一个题库')),
+      );
+      return;
+    }
+    final targetName = _displayName(r);
+    final payload = ShareCodeService.encodeBanks(banks);
+    final payloadBytes = utf8.encode('$payload\n');
+    final bankSummary = banks.length == 1
+        ? '《${banks.first.title}》'
+        : '${banks.length} 个题库（共 $_pickedQuestionCount 题）';
+
+    setState(() {
+      _sending = true;
+      _sendProgress = 0.05;
+      _statusTip = '正在连接 $targetName…';
+    });
+
+    final BluetoothDevice dev = r.device;
+    bool sentViaGatt = false;
+    try {
+      await FlutterBluePlus.stopScan();
+      await dev.connect(timeout: const Duration(seconds: 8));
+      int mtu = 23;
+      try {
+        mtu = await dev.requestMtu(512);
+      } catch (_) {}
+      final chunkSize = (mtu - 3).clamp(20, 240);
+
+      if (mounted) {
+        setState(() {
+          _sendProgress = 0.25;
+          _statusTip = '正在发现传输服务（MTU $mtu）…';
+        });
+      }
+      final services = await dev.discoverServices();
+      BluetoothCharacteristic? targetChar;
+      for (final svc in services) {
+        if (svc.uuid == _serviceUuid) {
+          for (final c in svc.characteristics) {
+            if (c.uuid == _charUuid &&
+                (c.properties.write || c.properties.writeWithoutResponse)) {
+              targetChar = c;
+              break;
+            }
+          }
+        }
+      }
+      if (targetChar != null) {
+        final total = payloadBytes.length;
+        for (int offset = 0; offset < total; offset += chunkSize) {
+          final end = (offset + chunkSize > total) ? total : offset + chunkSize;
+          final chunk = payloadBytes.sublist(offset, end);
+          await targetChar.write(
+            chunk,
+            withoutResponse: targetChar.properties.writeWithoutResponse,
+          );
+          if (mounted) {
+            setState(() {
+              _sendProgress = 0.25 + 0.75 * (end / total);
+              _statusTip =
+                  '正在发送至 $targetName（${((end / total) * 100).round()}%）';
+            });
+          }
+        }
+        sentViaGatt = true;
+      }
+    } catch (_) {
+      sentViaGatt = false;
+    } finally {
+      try {
+        await dev.disconnect();
+      } catch (_) {}
+      if (mounted) setState(() => _sending = false);
+    }
+
+    if (!mounted) return;
+    if (sentViaGatt) {
+      setState(() => _statusTip = '已通过 BLE 发送 $bankSummary 至 $targetName');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已发送 $bankSummary 至 $targetName')),
+      );
+    } else {
+      await Clipboard.setData(ClipboardData(text: payload));
+      setState(() => _statusTip = '$targetName 未开放 GATT 接收服务，已复制传输口令');
+      if (!mounted) return;
+      await showAppModal(
+        context: context,
+        palette: widget.state.palette,
+        badgeText: 'BLE 连接提示',
+        title: '未检测到接收服务',
+        content:
+            '已尝试连接 $targetName，但对方未开启小新题库 GATT 接收特征值。\n\n已将 $bankSummary 的传输口令复制到剪贴板，对方在接收端粘贴即可导入（未弹出系统分享面板）。',
+        confirmText: '知道了',
+      );
+    }
+  }
+
+  Future<void> _importFromCode() async {
+    final raw = _code.trim();
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先粘贴收到的 XXT2 / 打包口令')),
+      );
+      return;
+    }
+    try {
+      final banks = ShareCodeService.decodeBanks(raw);
+      for (final b in banks) {
+        await widget.state.addOrUpdateBank(b);
+      }
+      if (!mounted) return;
+      final totalQ = banks.fold<int>(0, (sum, b) => sum + b.questions.length);
+      final msg = banks.length == 1
+          ? '已成功接收《${banks.first.title}》（$totalQ 题）'
+          : '已成功接收 ${banks.length} 个题库（共 $totalQ 题）';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      setState(() => _code = '');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('解析失败：$e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final p = s.palette;
+    final picked = _pickedBanks;
+    final visible = _showAllDevices
+        ? _results
+        : _results.where(_isXiaoxintikuDevice).toList();
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      appBar: AppBar(
+        title: Text(_receiveMode ? '蓝牙接收题库' : '蓝牙传题库'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _receiveMode = !_receiveMode;
+                _statusTip = '';
+              });
+              if (!_receiveMode) {
+                _stopAdvertising();
+                _startScan();
+              } else {
+                FlutterBluePlus.stopScan().catchError((_) {});
+                _startAdvertising();
+              }
+            },
+            child: Text(_receiveMode ? '切到发送' : '切到接收'),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+        children: [
+          if (_receiveMode) ...[
+            GlassCard(
+              palette: p,
+              surfaceMode: s.settings.surfaceMode,
+              borderRadius: BorderRadius.circular(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        _advertising
+                            ? Icons.bluetooth_connected_rounded
+                            : Icons.bluetooth_disabled_rounded,
+                        size: 20,
+                        color: _advertising ? const Color(0xFF10B981) : p.textMuted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _advertising ? 'GATT 接收服务运行中' : '等待接收题库',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (!_advertising)
+                        GestureDetector(
+                          onTap: _startAdvertising,
+                          child: PillBadge(text: '开启广播', color: p.bar),
+                        ),
+                    ],
+                  ),
+                  if (_statusTip.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _statusTip,
+                      style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    maxLines: 4,
+                    onChanged: (v) => _code = v,
+                    decoration: InputDecoration(
+                      hintText: '也可直接粘贴 XXT2 / 打包口令接收…',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  MiniBtn(
+                    label: '立即导入',
+                    palette: p,
+                    primary: true,
+                    onTap: _importFromCode,
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+              decoration: BoxDecoration(
+                color: p.bar,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 54,
+                    width: 54,
+                    child: AnimatedBuilder(
+                      animation: _pulseCtrl,
+                      builder: (_, __) => Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 24 + 28 * _pulseCtrl.value,
+                            height: 24 + 28 * _pulseCtrl.value,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                    alpha: 0.55 * (1 - _pulseCtrl.value)),
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.bluetooth_searching_rounded,
+                            color: onBarColor(p),
+                            size: 26,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _scanning ? '正在搜寻附近蓝牙设备' : '扫描完成',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: onBarColor(p),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _heroPill('已选 ${picked.length} 个题库', p),
+                      const SizedBox(width: 8),
+                      _heroPill('共 $_pickedQuestionCount 题', p),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (_sending || _statusTip.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              GlassCard(
+                palette: p,
+                surfaceMode: s.settings.surfaceMode,
+                borderRadius: BorderRadius.circular(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_sending) ...[
+                      LinearProgressIndicator(value: _sendProgress, color: p.bar),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      _statusTip,
+                      style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            GlassCard(
+              palette: p,
+              surfaceMode: s.settings.surfaceMode,
+              borderRadius: BorderRadius.circular(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '附近蓝牙设备（${visible.length}）',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: () =>
+                            setState(() => _showAllDevices = !_showAllDevices),
+                        child: PillBadge(
+                          text: _showAllDevices ? '全部设备' : '仅小新题库',
+                          color: p.bar,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: _startScan,
+                        child: PillBadge(
+                          text: _scanning ? '扫描中' : '重扫',
+                          color: p.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: Text(
+                          _scanning
+                              ? '正在搜索附近 BLE 设备…'
+                              : '暂未发现设备，可点「重扫」重试',
+                          style: TextStyle(fontSize: 13, color: p.textMuted),
+                        ),
+                      ),
+                    )
+                  else
+                    ...visible.map((r) {
+                      final match = _isXiaoxintikuDevice(r);
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Color.alphaBlend(
+                            p.bar.withValues(alpha: match ? 0.1 : 0.04),
+                            p.card,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: match
+                                ? p.bar.withValues(alpha: 0.45)
+                                : p.line,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              match
+                                  ? Icons.school_rounded
+                                  : Icons.bluetooth_rounded,
+                              color: match ? p.bar : p.textMuted,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _displayName(r),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    _signalLabel(r.rssi),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: p.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            MiniBtn(
+                              label: '发送',
+                              palette: p,
+                              primary: true,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              onTap: _sending ? null : () => _sendToDevice(r),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            GlassCard(
+              palette: p,
+              surfaceMode: s.settings.surfaceMode,
+              borderRadius: BorderRadius.circular(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '勾选要发送的题库（已选 ${picked.length}）',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () {
+                          final all =
+                              _selectedBankIds.length == s.banks.length;
+                          setState(() {
+                            if (all) {
+                              _selectedBankIds.clear();
+                            } else {
+                              _selectedBankIds
+                                  .addAll(s.banks.map((b) => b.id));
+                            }
+                          });
+                        },
+                        child: Text(
+                          _selectedBankIds.length == s.banks.length
+                              ? '清空'
+                              : '全选',
+                        ),
+                      ),
+                    ],
+                  ),
+                  ...s.banks.map((b) {
+                    final checked = _selectedBankIds.contains(b.id);
+                    return CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: checked,
+                      activeColor: p.bar,
+                      title: Text(
+                        b.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text('${b.questions.length} 题',
+                          style: TextStyle(fontSize: 12, color: p.textMuted)),
+                      onChanged: (v) {
+                        setState(() {
+                          if (v == true) {
+                            _selectedBankIds.add(b.id);
+                          } else {
+                            _selectedBankIds.remove(b.id);
+                          }
+                        });
+                      },
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _heroPill(String text, AppPalette p) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: onBarColor(p),
+        ),
+      ),
+    );
+  }
+}
