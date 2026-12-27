@@ -234,58 +234,58 @@ class GlassCard extends StatelessWidget {
     List<BoxShadow> shadows;
 
     if (isLiquid) {
-      blurSigma = 24;
-      borderWidth = 1.25;
+      blurSigma = 34;
+      borderWidth = 1.45;
       resolvedBorderColor = palette.isDark
-          ? Colors.white.withValues(alpha: 0.24)
-          : Colors.white.withValues(alpha: 0.94);
+          ? Colors.white.withValues(alpha: 0.32)
+          : Colors.white.withValues(alpha: 0.96);
       gradient = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: palette.isDark
             ? [
-                Colors.white.withValues(alpha: 0.16),
-                baseColor.withValues(alpha: 0.44),
-                palette.bar.withValues(alpha: 0.12),
+                Colors.white.withValues(alpha: 0.20),
+                baseColor.withValues(alpha: 0.28),
+                palette.bar.withValues(alpha: 0.18),
               ]
             : [
-                Colors.white.withValues(alpha: 0.84),
-                baseColor.withValues(alpha: 0.56),
+                Colors.white.withValues(alpha: 0.64),
+                baseColor.withValues(alpha: 0.32),
                 Color.alphaBlend(
-                  palette.bar.withValues(alpha: 0.08),
+                  palette.bar.withValues(alpha: 0.14),
                   Colors.white,
-                ).withValues(alpha: 0.62),
+                ).withValues(alpha: 0.42),
               ],
       );
       shadows = [
         BoxShadow(
-          color: palette.bar.withValues(alpha: palette.isDark ? 0.22 : 0.08),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
+          color: palette.bar.withValues(alpha: palette.isDark ? 0.28 : 0.12),
+          blurRadius: 28,
+          offset: const Offset(0, 12),
         ),
         BoxShadow(
-          color: Colors.black.withValues(alpha: palette.isDark ? 0.34 : 0.06),
-          blurRadius: 10,
-          offset: const Offset(0, 3),
+          color: Colors.black.withValues(alpha: palette.isDark ? 0.38 : 0.08),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
         ),
       ];
     } else if (isFrosted) {
-      blurSigma = 16;
-      borderWidth = 1.05;
+      blurSigma = 24;
+      borderWidth = 1.15;
       resolvedBorderColor = palette.isDark
-          ? Colors.white.withValues(alpha: 0.15)
-          : Colors.white.withValues(alpha: 0.86);
+          ? Colors.white.withValues(alpha: 0.20)
+          : Colors.white.withValues(alpha: 0.90);
       gradient = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: palette.isDark
             ? [
-                baseColor.withValues(alpha: 0.72),
                 baseColor.withValues(alpha: 0.58),
+                baseColor.withValues(alpha: 0.46),
               ]
             : [
-                Colors.white.withValues(alpha: 0.80),
-                baseColor.withValues(alpha: 0.68),
+                Colors.white.withValues(alpha: 0.68),
+                baseColor.withValues(alpha: 0.52),
               ],
       );
       shadows = [

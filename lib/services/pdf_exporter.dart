@@ -23,8 +23,16 @@ class PdfExporterService {
   static const _esc = HtmlEscape();
 
   static String _escapeAndFormat(String raw) {
-    final cleaned = MarkdownMathView.formatInlineMath(ClozeParser.stripCloze(raw));
-    return _esc.convert(cleaned).replaceAll('\n', '<br/>');
+    if (raw.isEmpty) return '';
+    String text = raw;
+    if (text.contains('{{')) {
+      text = ClozeParser.stripCloze(text);
+    }
+    if (text.contains('\$') || text.contains('\\')) {
+      text = MarkdownMathView.formatInlineMath(text);
+    }
+    final escaped = _esc.convert(text);
+    return escaped.contains('\n') ? escaped.replaceAll('\n', '<br/>') : escaped;
   }
 
   /// 清理文件名中的非法字符，防止 Android 分享/写入失败
@@ -45,7 +53,7 @@ class PdfExporterService {
           src.startsWith('http://') ||
           src.startsWith('https://')) {
         buf.writeln(
-          '<div class="q-img-wrap"><img class="q-img" src="${_esc.convert(src)}" /></div>',
+          '<div class="q-img-wrap"><img class="q-img" loading="eager" decoding="sync" src="${_esc.convert(src)}" /></div>',
         );
       }
     }
@@ -103,7 +111,7 @@ class PdfExporterService {
     color: #1e1b4b;
     page-break-after: avoid;
   }
-  .q { margin-bottom: 11px; page-break-inside: avoid; }
+  .q { margin-bottom: 11px; page-break-inside: avoid; contain: layout style; }
   .stem { font-weight: 600; margin-bottom: 4px; }
   .q-img-wrap { margin: 5px 0; }
   .q-img { max-width: 92%; max-height: 220px; border-radius: 4px; border: 1px solid #e5e7eb; }
@@ -139,8 +147,12 @@ class PdfExporterService {
       QuestionType.fillInTheBlank,
       QuestionType.shortAnswer,
     ];
+    final grouped = <QuestionType, List<Question>>{};
+    for (final q in bank.questions) {
+      (grouped[q.type] ??= []).add(q);
+    }
     final presentTypes =
-        orderedTypes.where((t) => bank.questions.any((q) => q.type == t)).toList();
+        orderedTypes.where((t) => (grouped[t]?.isNotEmpty ?? false)).toList();
     final shouldGroup = presentTypes.length > 1;
     const cnNums = ['一', '二', '三', '四'];
 
@@ -148,7 +160,7 @@ class PdfExporterService {
     if (shouldGroup) {
       for (int tIdx = 0; tIdx < presentTypes.length; tIdx++) {
         final t = presentTypes[tIdx];
-        final list = bank.questions.where((q) => q.type == t).toList();
+        final list = grouped[t]!;
         buf.writeln(
           '<div class="section-head">${cnNums[tIdx]}、${_esc.convert(t.label)}（共 ${list.length} 题）</div>',
         );

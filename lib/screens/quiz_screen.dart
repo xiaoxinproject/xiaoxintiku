@@ -532,7 +532,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 label: keyHint,
                 palette: widget.state.palette,
                 margin: const EdgeInsets.only(left: 5),
-                fontSize: 9.5,
+                fontSize: 10.0,
               ),
           ],
         ),
@@ -548,11 +548,13 @@ class _QuizScreenState extends State<QuizScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: fav
-              ? const Color(0xFFFEF3C7)
+              ? p.warning.withValues(alpha: p.isDark ? 0.24 : 0.16)
               : p.line.withValues(alpha: 0.35),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: fav ? const Color(0xFFFDE68A) : Colors.transparent,
+            color: fav
+                ? p.warning.withValues(alpha: p.isDark ? 0.45 : 0.38)
+                : Colors.transparent,
           ),
         ),
         child: Row(
@@ -561,7 +563,7 @@ class _QuizScreenState extends State<QuizScreen> {
             Icon(
               fav ? Icons.star_rounded : Icons.star_outline_rounded,
               size: 14,
-              color: fav ? const Color(0xFFD97706) : p.textMuted,
+              color: fav ? p.warning : p.textMuted,
             ),
             const SizedBox(width: 3),
             Text(
@@ -569,7 +571,7 @@ class _QuizScreenState extends State<QuizScreen> {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: fav ? const Color(0xFFB45309) : p.textMuted,
+                color: fav ? p.warning : p.textMuted,
               ),
             ),
           ],
@@ -597,14 +599,16 @@ class _QuizScreenState extends State<QuizScreen> {
               if (vx < -220 && _index < _queue.length - 1) {
                 setState(() {
                   _flashcardSlideDir = 1;
-                  _index++;
+                  _flashcardSlideDir = 1;
+      _index++;
                   _flipped = false;
                   _resetPerQuestion();
                 });
               } else if (vx > 220 && _index > 0) {
                 setState(() {
                   _flashcardSlideDir = -1;
-                  _index--;
+                  _flashcardSlideDir = -1;
+        _index--;
                   _flipped = false;
                   _resetPerQuestion();
                 });
@@ -689,7 +693,7 @@ class _QuizScreenState extends State<QuizScreen> {
                                 fontSize: 19,
                                 revealAll: _revealAllCloze,
                                 bold: true,
-                              ),
+                              surfaceMode: s.settings.surfaceMode,),
                               if (q.images.isNotEmpty)
                                 QuestionImageGallery(
                                   images: q.images,
@@ -701,39 +705,42 @@ class _QuizScreenState extends State<QuizScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 12, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFD1FAE5),
+                                  color: p.success.withValues(
+                                      alpha: p.isDark ? 0.22 : 0.14),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   '答案与解析',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF047857),
+                                    color: p.success,
                                   ),
                                 ),
                               ),
                               const SizedBox(height: 14),
-                              // 绿色 tinted 正确答案框
+                              // 绿色 tinted 正确答案框（深浅色自适应）
                               Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFECFDF5),
+                                  color: p.success.withValues(
+                                      alpha: p.isDark ? 0.14 : 0.08),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: const Color(0xFFA7F3D0),
+                                    color: p.success.withValues(
+                                        alpha: p.isDark ? 0.36 : 0.28),
                                   ),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       '正确答案',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF059669),
+                                        color: p.success,
                                       ),
                                     ),
                                     const SizedBox(height: 6),
@@ -774,7 +781,8 @@ class _QuizScreenState extends State<QuizScreen> {
                                         text: q.explanation,
                                         palette: p,
                                         fontSize: 14.5,
-                                        revealAll: _revealAllCloze,
+                                        revealAll: true,
+                                        surfaceMode: s.settings.surfaceMode,
                                       ),
                                     ],
                                   ),
@@ -795,13 +803,21 @@ class _QuizScreenState extends State<QuizScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        '个人笔记（点击编辑）',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: p.textMuted,
-                                        ),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
+                                          _PenVectorIcon(size: 13, color: p.textMuted),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            '个人笔记',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: p.textMuted,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                       const SizedBox(height: 6),
                                       Text(
@@ -944,7 +960,9 @@ class _QuizScreenState extends State<QuizScreen> {
                   onPressed: _index > 0
                       ? () {
                           setState(() {
-                            _index--;
+                            _flashcardSlideDir = -1;
+                            _flashcardSlideDir = -1;
+        _index--;
                             _resetPerQuestion();
                           });
                         }
@@ -1042,7 +1060,7 @@ class _QuizScreenState extends State<QuizScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
+                            color: p.warning.withValues(alpha: p.isDark ? 0.22 : 0.14),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: const Text(
@@ -1066,7 +1084,7 @@ class _QuizScreenState extends State<QuizScreen> {
                     fontSize: 17,
                     revealAll: _revealAllCloze,
                     bold: true,
-                  ),
+                  surfaceMode: s.settings.surfaceMode,),
                   if (q.images.isNotEmpty)
                     QuestionImageGallery(
                       images: q.images,
@@ -1195,7 +1213,7 @@ class _QuizScreenState extends State<QuizScreen> {
                               palette: p,
                               fontSize: 13.5,
                               revealAll: _revealAllCloze,
-                            ),
+                            surfaceMode: s.settings.surfaceMode,),
                           ],
                         ],
                       ),
@@ -1220,13 +1238,21 @@ class _QuizScreenState extends State<QuizScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '个人笔记（点击编辑）',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: p.bar,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                _PenVectorIcon(size: 13, color: p.bar),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '个人笔记',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.bar,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -1379,7 +1405,9 @@ class _QuizScreenState extends State<QuizScreen> {
                 onTap: canPrev
                     ? () {
                         setState(() {
-                          _index--;
+                          _flashcardSlideDir = -1;
+                          _flashcardSlideDir = -1;
+        _index--;
                           _resetPerQuestion();
                         });
                       }
@@ -1610,6 +1638,7 @@ class _QuizScreenState extends State<QuizScreen> {
     }
     if (key == LogicalKeyboardKey.arrowLeft && _index > 0) {
       setState(() {
+        _flashcardSlideDir = -1;
         _index--;
         _resetPerQuestion();
       });
@@ -1787,6 +1816,7 @@ class _QuizScreenState extends State<QuizScreen> {
     }
 
     setState(() {
+      _flashcardSlideDir = 1;
       _index++;
       _resetPerQuestion();
     });
@@ -2005,6 +2035,103 @@ class _AiTutorSheetState extends State<_AiTutorSheet> {
     }
   }
 
+  Future<void> _generateFullBankCloze(int aiIdx) async {
+    final bank = widget.state.banks.where((b) => b.id == widget.bankId).firstOrNull;
+    if (bank == null || bank.questions.isEmpty) {
+      if (mounted && aiIdx < _messages.length) {
+        setState(() {
+          _messages[aiIdx] = const _ChatMsg(isUser: false, text: '未找到当前题库内容。', isError: true);
+          _loading = false;
+        });
+      }
+      return;
+    }
+
+    final qs = bank.questions;
+    int updatedCount = 0;
+    const batchSize = 5;
+    try {
+      for (int start = 0; start < qs.length; start += batchSize) {
+        if (!mounted) return;
+        final end = math.min(qs.length, start + batchSize);
+        final batch = qs.sublist(start, end);
+        setState(() {
+          _messages[aiIdx] = _ChatMsg(
+            isUser: false,
+            text: '正在批量生成挖空遮罩（${start + 1}-$end / ${qs.length}）…',
+          );
+        });
+
+        final payload = batch
+            .map((q) => {
+                  'id': q.id,
+                  'stem': ClozeParser.stripCloze(q.stem),
+                  'explanation': ClozeParser.stripCloze(q.explanation),
+                })
+            .toList();
+
+        final res = await LlmClientService.chat(
+          provider: _effectiveProvider,
+          systemPrompt:
+              '你是挖空遮罩生成引擎。请为输入数组中的每道题提取关键背诵词并用 {{c1::答案::提示}} 包裹，'
+              '直接返回严格合法的 JSON 数组，不要输出任何额外文字或 markdown：'
+              '[{"id":"...","stem":"...","explanation":"..."}]',
+          userPrompt: jsonEncode(payload),
+          maxTokens: 3000,
+        );
+        await widget.state.logUsage(provider: _effectiveProvider, resp: res);
+
+        final raw = res.text.trim();
+        final sIdx = raw.indexOf('[');
+        final eIdx = raw.lastIndexOf(']');
+        if (sIdx >= 0 && eIdx > sIdx) {
+          final decoded = jsonDecode(raw.substring(sIdx, eIdx + 1));
+          if (decoded is List) {
+            for (final item in decoded) {
+              if (item is! Map) continue;
+              final qid = (item['id'] ?? '').toString();
+              final orig = batch.where((x) => x.id == qid).firstOrNull;
+              if (orig == null) continue;
+              final newStem = (item['stem'] ?? orig.stem).toString().trim();
+              final newExp = (item['explanation'] ?? orig.explanation).toString().trim();
+              if (newStem.contains('{{c') || newExp.contains('{{c')) {
+                final updated = orig.copyWith(stem: newStem, explanation: newExp);
+                await widget.state.updateQuestion(widget.bankId, updated);
+                if (orig.id == widget.question.id) {
+                  widget.onQuestionUpdated?.call(updated);
+                }
+                updatedCount++;
+              }
+            }
+          }
+        }
+      }
+      if (mounted && aiIdx < _messages.length) {
+        setState(() {
+          _messages[aiIdx] = _ChatMsg(
+            isUser: false,
+            text: '已完成整个题库的挖空遮罩设置，共更新 $updatedCount / ${qs.length} 道题。',
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted && aiIdx < _messages.length) {
+        setState(() {
+          _messages[aiIdx] = _ChatMsg(
+            isUser: false,
+            text: '批量生成中断（已更新 $updatedCount 题）：${_friendlyError(e)}',
+            isError: true,
+          );
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+        _scrollToBottom();
+      }
+    }
+  }
+
   Future<void> _ask([String? preset]) async {
     final prompt = (preset ?? _ctrl.text).trim();
     if (prompt.isEmpty || _loading) return;
@@ -2017,6 +2144,13 @@ class _AiTutorSheetState extends State<_AiTutorSheet> {
       _messages.add(const _ChatMsg(isUser: false, text: ''));
     });
     _scrollToBottom();
+
+    final isFullBankCloze = RegExp(r'(整个|全部|所有|整套|全库|批量)').hasMatch(prompt) &&
+        RegExp(r'(挖空|遮罩|显隐)').hasMatch(prompt);
+    if (isFullBankCloze) {
+      await _generateFullBankCloze(aiIdx);
+      return;
+    }
 
     // 拼接简短上下文支持多轮追问
     final historyBuf = StringBuffer();
@@ -2168,7 +2302,7 @@ class _AiTutorSheetState extends State<_AiTutorSheet> {
                               size: 14, color: p.bar),
                           const SizedBox(width: 5),
                           Text(
-                            _clozeLoading ? '生成遮罩中…' : '一键生成挖空遮罩（实时）',
+                            _clozeLoading ? '生成遮罩中…' : '一键生成挖空遮罩',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -2201,16 +2335,16 @@ class _AiTutorSheetState extends State<_AiTutorSheet> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
+                    color: p.warning.withValues(alpha: p.isDark ? 0.22 : 0.14),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
                       '尚未配置可用模型，点击前往「模型设置」配置 ›',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF92400E),
+                        color: p.warning,
                       ),
                     ),
                   ),
@@ -2475,4 +2609,58 @@ class _AiTutorSheetState extends State<_AiTutorSheet> {
       ),
     );
   }
+}
+
+/// 矢量钢笔图标（SVG 路径绘制，高度与标题文字对齐）
+class _PenVectorIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _PenVectorIcon({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _PenSvgPainter(color: color)),
+    );
+  }
+}
+
+class _PenSvgPainter extends CustomPainter {
+  final Color color;
+  const _PenSvgPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35 * (w / 14.0)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // 笔身轮廓（类似 Feather edit-3 / pen SVG）
+    final body = Path()
+      ..moveTo(w * 0.16, h * 0.84)
+      ..lineTo(w * 0.24, h * 0.60)
+      ..lineTo(w * 0.72, h * 0.12)
+      ..cubicTo(w * 0.78, h * 0.06, w * 0.88, h * 0.06, w * 0.92, h * 0.12)
+      ..cubicTo(w * 0.96, h * 0.16, w * 0.96, h * 0.24, w * 0.90, h * 0.30)
+      ..lineTo(w * 0.42, h * 0.78)
+      ..close();
+    canvas.drawPath(body, stroke);
+
+    // 笔尖分界线
+    canvas.drawLine(
+      Offset(w * 0.64, h * 0.20),
+      Offset(w * 0.80, h * 0.36),
+      stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PenSvgPainter old) => old.color != color;
 }

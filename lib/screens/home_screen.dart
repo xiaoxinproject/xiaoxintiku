@@ -1018,11 +1018,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_selectedIds.isEmpty) return;
     final picked = widget.state.banks.where((b) => _selectedIds.contains(b.id)).toList();
     if (picked.isEmpty) return;
-    await BluetoothShareService.shareBankAsXxt(picked.first);
-    if (picked.length > 1 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已分享《${picked.first.title}》，多库打包可先点「合并去重」或使用设置页备份导出')),
-      );
-    }
+    await BluetoothShareService.shareBanksAsXxt(picked);
   }
 }

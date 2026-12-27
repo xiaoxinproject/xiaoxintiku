@@ -168,7 +168,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
                   icon: Icons.cloud_upload_outlined,
                   badge: '直传',
                   badgeColor: p.textMuted,
-                  title: '关闭本地 OCR（直接发给 AI）',
+                  title: '关闭本地 OCR',
                   desc: '',
                   onTap: () => _selectEngine(OcrEngineType.none),
                 ),
@@ -180,7 +180,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
                   icon: Icons.bolt_rounded,
                   badge: '已内置',
                   badgeColor: const Color(0xFF10B981),
-                  title: 'Google ML Kit 中文（轻量推荐）',
+                  title: 'Google ML Kit 中文',
                   desc: '',
                   onTap: () => _selectEngine(OcrEngineType.mlKit),
                 ),
@@ -360,7 +360,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
                       children: [
                         Flexible(
                           child: Text(
-                            '百度 PP-OCRv6 Small（高精度）',
+                            '百度 PP-OCRv6 Small',
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
@@ -468,23 +468,15 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
                     ],
                   ),
                 )
-              else ...[
+              else
                 Expanded(
                   child: MiniBtn(
-                    label: selected ? '当前已启用' : '启用 PP-OCRv6',
+                    label: '删除模型',
                     palette: p,
-                    primary: !selected,
-                    onTap: selected ? null : () => _selectEngine(OcrEngineType.ppOcrV6),
+                    danger: true,
+                    onTap: _deleteModel,
                   ),
                 ),
-                const SizedBox(width: 8),
-                MiniBtn(
-                  label: '删除模型',
-                  palette: p,
-                  danger: true,
-                  onTap: _deleteModel,
-                ),
-              ],
             ],
           ),
         ],

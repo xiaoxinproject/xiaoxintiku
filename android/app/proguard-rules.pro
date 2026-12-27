@@ -1,0 +1,19 @@
+# Flutter & Dart reflection keeps
+-keep class io.flutter.app.** { *; }
+-keep class io.flutter.plugin.** { *; }
+-keep class io.flutter.util.** { *; }
+-keep class io.flutter.view.** { *; }
+-keep class io.flutter.** { *; }
+-keep class io.flutter.plugins.** { *; }
+
+# ONNX Runtime native bindings (PP-OCRv6)
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+
+# Google ML Kit Chinese Text Recognition
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.mlkit.**
+
+# App native platform channels & OCR engine
+-keep class com.xiaoxintiku.flutter.** { *; }

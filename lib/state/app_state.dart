@@ -9,10 +9,52 @@ import '../services/webdav_service.dart';
 import '../services/xxt_archive.dart';
 import '../theme/app_theme.dart';
 
+
+/// 后台题库生成任务状态（用于在退出等待页时展示右侧悬浮进度胶囊，并随时恢复）
+class BgGenTask {
+  bool active = false;
+  bool done = false;
+  bool cancelled = false;
+  bool screenVisible = false;
+  int progress = 0;
+  int targetCeil = 12;
+  String stage = 'preparing';
+  String title = '正在准备学习资料';
+  String detail = '即将开始解析';
+  int chunkTotal = 1;
+  int completedChunks = 0;
+  int extractedCount = 0;
+  String activeModel = '';
+  List<GenSegmentStatus> segments = const [];
+  int elapsedSec = 0;
+  bool pillOnRight = true;
+  double pillYFraction = 0.72;
+
+  void reset() {
+    active = false;
+    done = false;
+    cancelled = false;
+    progress = 0;
+    targetCeil = 12;
+    stage = 'preparing';
+    title = '正在准备学习资料';
+    detail = '即将开始解析';
+    chunkTotal = 1;
+    completedChunks = 0;
+    extractedCount = 0;
+    activeModel = '';
+    segments = const [];
+    elapsedSec = 0;
+  }
+}
+
 class AppState extends ChangeNotifier {
   final LocalStorageService storage = LocalStorageService();
 
   bool initialized = false;
+  final BgGenTask bgGenTask = BgGenTask();
+
+  void notifyBgGenChanged() => notifyListeners();
   List<QuestionBank> banks = [];
   List<BankSet> bankSets = [];
   Map<String, WrongItem> wrongItems = {};

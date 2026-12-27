@@ -11,7 +11,6 @@ import '../services/llm_client.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';
-import 'detail_screen.dart';
 import 'llm_settings_screen.dart';
 
 class _PickedImage {
@@ -48,6 +47,19 @@ class _ModelEntry {
   String get shortLabel => model.isNotEmpty ? model : provider.name;
 }
 
+class _SplitPlan {
+  final String title;
+  final String focus;
+  final int questionCount;
+  final String? chunkText;
+  const _SplitPlan({
+    required this.title,
+    this.focus = '',
+    required this.questionCount,
+    this.chunkText,
+  });
+}
+
 /// 1:1 复刻微信小程序 pages/ai-generate/ai-generate（完整表单 + 出题偏好 + 多模型 + 高颜值等待进度遮罩）
 class AiGenerateScreen extends StatefulWidget {
   final AppState state;
@@ -56,6 +68,7 @@ class AiGenerateScreen extends StatefulWidget {
   final List<String> initialImagePaths;
   final List<String> initialImageNames;
   final String? initialSourceNote;
+  final bool resumeFromBg;
   const AiGenerateScreen({
     super.key,
     required this.state,
@@ -64,6 +77,7 @@ class AiGenerateScreen extends StatefulWidget {
     this.initialImagePaths = const [],
     this.initialImageNames = const [],
     this.initialSourceNote,
+    this.resumeFromBg = false,
   });
 
   @override
@@ -87,6 +101,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
   late final TextEditingController _titleCtrl;
   late final TextEditingController _countCtrl;
   late final TextEditingController _noteCtrl;
+  late final TextEditingController _splitHintCtrl;
   late final AnimationController _spinCtrl;
 
   final Set<String> _selectedModelKeys = {};
@@ -94,6 +109,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
   final Set<String> _selectedTypes = {'单选题', '多选题', '填空题', '简答题'};
   String _difficulty = '进阶';
   bool _autoChapter = true;
+  bool _splitMultiBanks = false;
 
   final List<_PickedImage> _images = [];
   final List<_PickedFile> _files = [];
@@ -124,6 +140,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
     _noteCtrl = TextEditingController(
       text: widget.initialSourceNote ?? widget.initialText ?? '',
     );
+    _splitHintCtrl = TextEditingController();
     if (widget.initialImagePaths.isNotEmpty) {
       for (int i = 0; i < widget.initialImagePaths.length; i++) {
         final imgPath = widget.initialImagePaths[i];
@@ -142,6 +159,58 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
       duration: const Duration(milliseconds: 1800),
     )..repeat();
     _syncProviders();
+    widget.state.addListener(_onStateChanged);
+    final task = widget.state.bgGenTask;
+    if (widget.resumeFromBg || task.active) {
+      task.screenVisible = true;
+      _pullFromBgTask();
+      _generating = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.state.notifyBgGenChanged();
+      });
+    }
+  }
+
+  void _onStateChanged() {
+    if (!mounted) return;
+    final task = widget.state.bgGenTask;
+    if (task.active && task.screenVisible) {
+      setState(() => _pullFromBgTask());
+    }
+  }
+
+  void _pullFromBgTask() {
+    final task = widget.state.bgGenTask;
+    _progress = task.progress;
+    _targetCeil = task.targetCeil;
+    _stage = task.stage;
+    _genTitle = task.title;
+    _genDetail = task.detail;
+    _chunkTotal = task.chunkTotal;
+    _completedChunks = task.completedChunks;
+    _extractedCount = task.extractedCount;
+    _segments = task.segments;
+    _activeModel = task.activeModel;
+    _elapsedSec = task.elapsedSec;
+    _cancelled = task.cancelled;
+  }
+
+  void _syncToBgTask({bool notify = true}) {
+    final task = widget.state.bgGenTask;
+    task.progress = _progress;
+    task.targetCeil = _targetCeil;
+    task.stage = _stage;
+    task.title = _genTitle;
+    task.detail = _genDetail;
+    task.chunkTotal = _chunkTotal;
+    task.completedChunks = _completedChunks;
+    task.extractedCount = _extractedCount;
+    task.segments = _segments;
+    task.activeModel = _activeModel;
+    task.elapsedSec = _elapsedSec;
+    task.cancelled = _cancelled;
+    task.done = _stage == 'done';
+    if (notify) widget.state.notifyBgGenChanged();
   }
 
   List<_ModelEntry> _expandModels(List<LlmProvider> providers) {
@@ -189,12 +258,20 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
 
   @override
   void dispose() {
-    _cancelled = true;
+    widget.state.removeListener(_onStateChanged);
+    widget.state.bgGenTask.screenVisible = false;
+    // 如果仍在生成中，不要暂停任务，通知全局显示右侧悬浮进度胶囊
+    if (widget.state.bgGenTask.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.state.notifyBgGenChanged();
+      });
+    }
     _timer?.cancel();
     _spinCtrl.dispose();
     _titleCtrl.dispose();
     _countCtrl.dispose();
     _noteCtrl.dispose();
+    _splitHintCtrl.dispose();
     super.dispose();
   }
 
@@ -203,16 +280,20 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
     _startAt = DateTime.now();
     _elapsedSec = 0;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_generating) {
+      final task = widget.state.bgGenTask;
+      if (!task.active || task.done || task.cancelled) {
         _timer?.cancel();
         return;
       }
-      setState(() {
-        _elapsedSec = DateTime.now().difference(_startAt!).inSeconds;
-        if (_stage != 'done' && _progress < _targetCeil) {
-          _progress = math.min(_targetCeil, _progress + 1);
-        }
-      });
+      final sec = DateTime.now().difference(_startAt!).inSeconds;
+      _elapsedSec = sec;
+      if (_stage != 'done' && _progress < _targetCeil) {
+        _progress = math.min(_targetCeil, _progress + 1);
+      }
+      _syncToBgTask(notify: true);
+      if (mounted && _generating) {
+        setState(() {});
+      }
     });
   }
 
@@ -532,6 +613,68 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                   ],
                 ),
               ),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () => setState(() => _splitMultiBanks = !_splitMultiBanks),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('拆分生成多个题库',
+                          style: TextStyle(
+                              fontSize: 13, color: p.textPrimary)),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _splitMultiBanks
+                            ? p.bar.withValues(alpha: 0.14)
+                            : p.bg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                            color: _splitMultiBanks ? p.bar : p.line),
+                      ),
+                      child: Text(
+                        _splitMultiBanks ? '已开启' : '已关闭',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: _splitMultiBanks ? p.bar : p.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_splitMultiBanks) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _splitHintCtrl,
+                  minLines: 2,
+                  maxLines: 3,
+                  style: TextStyle(fontSize: 12.5, color: p.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: '填写拆分规则与数量，例如：按单元拆分成 4 个题库，每个 15 题',
+                    hintStyle: TextStyle(fontSize: 12, color: p.textMuted),
+                    filled: true,
+                    fillColor: p.bg,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.line),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.line),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: p.bar, width: 1.2),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -666,7 +809,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                 }),
               ],
               const SizedBox(height: 12),
-              Text('补充说明或粘贴文本（可选）',
+              Text('补充说明或粘贴文本',
                   style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -1164,13 +1307,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                                           ),
                                         ),
                                       ),
-                                      if (!isDone) ...[
-                                        const SizedBox(width: 4),
-                                        _BouncingDots(
-                                          color: accentColor,
-                                          controller: _spinCtrl,
-                                        ),
-                                      ],
+
                                     ],
                                   ),
                                   const SizedBox(height: 8),
@@ -1425,6 +1562,65 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                                       ),
                                     ),
                                   ],
+                                  if (isDone) ...[
+                                    const SizedBox(height: 16),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: GestureDetector(
+                                            onTap: () {
+                                              widget.state.bgGenTask.reset();
+                                              widget.state.notifyBgGenChanged();
+                                              setState(() => _generating = false);
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(vertical: 11),
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: innerTileColor,
+                                                borderRadius: BorderRadius.circular(999),
+                                                border: Border.all(color: innerTileBorder),
+                                              ),
+                                              child: Text(
+                                                '留在当前',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: p.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: GestureDetector(
+                                            onTap: () {
+                                              widget.state.bgGenTask.reset();
+                                              widget.state.notifyBgGenChanged();
+                                              Navigator.of(context).popUntil((route) => route.isFirst);
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(vertical: 11),
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: accentColor,
+                                                borderRadius: BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                '返回首页',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: onBarColor(p),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -1642,6 +1838,9 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
     );
     if (ok == true && mounted) {
       _cancelled = true;
+      widget.state.bgGenTask.cancelled = true;
+      widget.state.bgGenTask.active = false;
+      widget.state.notifyBgGenChanged();
       _timer?.cancel();
       setState(() {
         _cancelling = true;
@@ -1715,6 +1914,11 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
         )
         .asProvider;
 
+    widget.state.bgGenTask
+      ..reset()
+      ..active = true
+      ..screenVisible = true;
+    widget.state.notifyBgGenChanged();
     setState(() {
       _generating = true;
       _cancelled = false;
@@ -1757,6 +1961,152 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
         } catch (_) {}
       }
 
+      if (_splitMultiBanks) {
+        final splitHint = _splitHintCtrl.text.trim();
+        setState(() {
+          _progress = 6;
+          _targetCeil = 14;
+          _stage = 'splitting';
+          _genTitle = '正在规划题库拆分';
+          _genDetail = splitHint.isNotEmpty ? splitHint : '根据资料结构自动拆分为多个题库';
+          _activeModel = master.model;
+        });
+
+        final plans = await _planMultiBanks(
+          master: master,
+          baseTitle: title,
+          sourceText: combined,
+          splitHint: splitHint,
+          defaultCount: targetCount,
+        );
+        if (!mounted || _cancelled) return;
+
+        // 创建题库集用于归类本次拆分生成的所有子题库
+        String createdSetId = '';
+        if (plans.length > 1) {
+          final beforeIds = widget.state.bankSets.map((e) => e.id).toSet();
+          await widget.state.addBankSet(title);
+          for (final bs in widget.state.bankSets) {
+            if (!beforeIds.contains(bs.id)) {
+              createdSetId = bs.id;
+              break;
+            }
+          }
+        }
+
+        final generatedBanks = <QuestionBank>[];
+        int totalQ = 0;
+        for (int i = 0; i < plans.length; i++) {
+          if (!mounted || _cancelled) break;
+          final plan = plans[i];
+          final basePct = 14 + ((i / plans.length) * 78).round();
+          final endPct = 14 + (((i + 1) / plans.length) * 78).round();
+          final subSource = (plan.chunkText != null && plan.chunkText!.trim().isNotEmpty)
+              ? plan.chunkText!.trim()
+              : (plan.focus.trim().isNotEmpty
+                  ? '【本次子题库聚焦范围】\n${plan.focus.trim()}\n\n$combined'
+                  : combined);
+
+          if (mounted) {
+            setState(() {
+              _stage = 'analyzing';
+              _progress = math.max(_progress, basePct);
+              _targetCeil = math.max(basePct + 2, endPct - 2);
+              _chunkTotal = plans.length;
+              _completedChunks = i;
+              _genTitle = '正在生成（${i + 1}/${plans.length}）：${plan.title}';
+              _genDetail = plan.focus.isNotEmpty ? plan.focus : '目标 ${plan.questionCount} 道题';
+            });
+          }
+
+          final subBank = await LlmClientService.generateBankWithProgress(
+            providers: selectedList,
+            masterProvider: master,
+            title: plan.title,
+            targetCount: plan.questionCount,
+            sourceText: subSource,
+            allowedTypes: _selectedTypes.toList(),
+            difficulty: _difficulty,
+            autoChapter: _autoChapter,
+            attachedImageDataUris: attachedImageUris,
+            attachedImageNames: attachedImageNames,
+            isCancelled: () => _cancelled || widget.state.bgGenTask.cancelled,
+            onUsage: (prov, resp) => widget.state.logUsage(provider: prov, resp: resp),
+            onProgress: (info) {
+              final scaled = basePct +
+                  ((info.progress.clamp(0, 100) / 100.0) * (endPct - basePct)).round();
+              _progress = math.max(_progress, scaled.clamp(0, 95));
+              _stage = info.stage;
+              _genDetail = info.detail;
+              _extractedCount = totalQ + info.extractedCount;
+              _activeModel = info.activeModel;
+              _syncToBgTask(notify: true);
+              if (mounted) setState(() {});
+            },
+          );
+
+          if (subBank.questions.isNotEmpty) {
+            final saved = subBank.copyWith(
+              title: plan.title,
+              setId: createdSetId,
+            );
+            await widget.state.addOrUpdateBank(saved);
+            generatedBanks.add(saved);
+            totalQ += saved.questions.length;
+            if (mounted) {
+              setState(() {
+                _completedChunks = i + 1;
+                _extractedCount = totalQ;
+              });
+            }
+          }
+        }
+
+        _timer?.cancel();
+        if (generatedBanks.isEmpty) {
+          widget.state.bgGenTask.reset();
+          widget.state.notifyBgGenChanged();
+          if (!mounted) return;
+          setState(() => _generating = false);
+          await showAppModal(
+            context: context,
+            palette: widget.state.palette,
+            title: _cancelled ? '已取消生成' : '未识别到有效题目',
+            content: _cancelled
+                ? '本次尚未完成任何子题库。'
+                : '请检查资料内容或拆分规则后重试。',
+            showCancel: false,
+          );
+          return;
+        }
+
+        _progress = 100;
+        _stage = 'done';
+        _genTitle = _cancelled ? '已保留已完成子题库' : '全部子题库已就绪';
+        _genDetail = '共生成 ${generatedBanks.length} 个题库，累计 $totalQ 道题';
+        _extractedCount = totalQ;
+        _syncToBgTask(notify: true);
+        if (!mounted) return;
+        setState(() {});
+        final backHome = await showAppModal(
+          context: context,
+          palette: widget.state.palette,
+          badgeText: '已保存',
+          title: '已生成 ${generatedBanks.length} 个题库',
+          content: createdSetId.isNotEmpty
+              ? '共 $totalQ 道题，已归入题库集《$title》。'
+              : '共 $totalQ 道题，已保存到首页题库列表。',
+          confirmText: '返回首页',
+          cancelText: '留在当前',
+        );
+        if (backHome == true && mounted) {
+          widget.state.bgGenTask.reset();
+          widget.state.notifyBgGenChanged();
+          Navigator.of(context).popUntil((route) => route.isFirst);
+        }
+        return;
+      }
+
       final bank = await LlmClientService.generateBankWithProgress(
         providers: selectedList,
         masterProvider: master,
@@ -1768,7 +2118,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
         autoChapter: _autoChapter,
         attachedImageDataUris: attachedImageUris,
         attachedImageNames: attachedImageNames,
-        isCancelled: () => _cancelled || !mounted,
+        isCancelled: () => _cancelled || widget.state.bgGenTask.cancelled,
         onUsage: (prov, resp) => widget.state.logUsage(provider: prov, resp: resp),
         onPartialBank: (partial) async {
           if (partial.questions.isNotEmpty) {
@@ -1776,57 +2126,61 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
           }
         },
         onProgress: (info) {
-          if (!mounted) return;
-          setState(() {
-            _progress = math.max(_progress, info.progress.clamp(0, 99));
-            _stage = info.stage;
-            _genTitle = info.title;
-            _genDetail = info.detail;
-            _chunkTotal = info.chunkTotal;
-            _completedChunks = info.completedChunks;
-            _extractedCount = info.extractedCount;
-            _segments = info.segments;
-            _activeModel = info.activeModel;
-            if (info.stage == 'analyzing' && info.chunkTotal > 0) {
-              _targetCeil = math.max(
-                _progress,
-                10 + ((info.chunkIndex / info.chunkTotal) * 72).round() - 2,
-              );
-            } else if (info.stage == 'merging') {
-              _targetCeil = 95;
-            }
-          });
+          _progress = math.max(_progress, info.progress.clamp(0, 99));
+          _stage = info.stage;
+          _genTitle = info.title;
+          _genDetail = info.detail;
+          _chunkTotal = info.chunkTotal;
+          _completedChunks = info.completedChunks;
+          _extractedCount = info.extractedCount;
+          _segments = info.segments;
+          _activeModel = info.activeModel;
+          if (info.stage == 'analyzing' && info.chunkTotal > 0) {
+            _targetCeil = math.max(
+              _progress,
+              10 + ((info.chunkIndex / info.chunkTotal) * 72).round() - 2,
+            );
+          } else if (info.stage == 'merging') {
+            _targetCeil = 95;
+          }
+          _syncToBgTask(notify: true);
+          if (mounted) setState(() {});
         },
       );
 
       if (_cancelled && bank.questions.isNotEmpty) {
         _timer?.cancel();
-        setState(() => _generating = false);
+        widget.state.bgGenTask.reset();
+        widget.state.notifyBgGenChanged();
         await widget.state.addOrUpdateBank(bank);
         if (!mounted) return;
-        final open = await showAppModal(
+        setState(() => _generating = false);
+        final backHome = await showAppModal(
           context: context,
           palette: widget.state.palette,
           badgeText: '已保留进度',
           title: '已保存 ${bank.questions.length} 道题',
-          content: '生成已取消，但已完成分段的结果已自动保存到《${bank.title}》，未浪费已消耗的 token。',
-          confirmText: '查看题库',
-          cancelText: '稍后再看',
+          content: '生成已取消，已完成部分已自动保存到《${bank.title}》。',
+          confirmText: '返回首页',
+          cancelText: '留在当前',
         );
-        if (open == true && mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (_) => DetailScreen(state: widget.state, bankId: bank.id),
-            ),
-          );
+        if (backHome == true && mounted) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
         }
         return;
       }
 
-      if (!mounted || _cancelled) return;
+      if (_cancelled) {
+        _timer?.cancel();
+        widget.state.bgGenTask.reset();
+        widget.state.notifyBgGenChanged();
+        return;
+      }
       if (bank.questions.isEmpty) {
         _timer?.cancel();
+        widget.state.bgGenTask.reset();
+        widget.state.notifyBgGenChanged();
+        if (!mounted) return;
         setState(() => _generating = false);
         await showAppModal(
           context: context,
@@ -1838,35 +2192,41 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
         return;
       }
 
-      setState(() {
-        _progress = 96;
-        _stage = 'saving';
-        _genTitle = '正在保存新题库';
-        _genDetail = '整理题目编号与解析格式';
-      });
+      _progress = 96;
+      _stage = 'saving';
+      _genTitle = '正在保存新题库';
+      _genDetail = '整理题目编号与解析格式';
+      _syncToBgTask(notify: true);
+      if (mounted) setState(() {});
       await widget.state.addOrUpdateBank(bank);
 
       _timer?.cancel();
+      _progress = 100;
+      _stage = 'done';
+      _genTitle = '题库已就绪';
+      _genDetail = '共成功汇总 ${bank.questions.length} 道题';
+      _extractedCount = bank.questions.length;
+      _syncToBgTask(notify: true);
       if (!mounted) return;
-      setState(() {
-        _progress = 100;
-        _stage = 'done';
-        _genTitle = '题库已就绪';
-        _genDetail = '共成功汇总 ${bank.questions.length} 道题';
-        _extractedCount = bank.questions.length;
-      });
-
-      await Future.delayed(const Duration(milliseconds: 550));
-      if (!mounted) return;
-      setState(() => _generating = false);
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DetailScreen(state: widget.state, bankId: bank.id),
-        ),
+      setState(() {});
+      final backHome = await showAppModal(
+        context: context,
+        palette: widget.state.palette,
+        badgeText: '已保存',
+        title: '题库已生成',
+        content: '《${bank.title}》共 ${bank.questions.length} 道题，已保存到首页题库列表。',
+        confirmText: '返回首页',
+        cancelText: '留在当前',
       );
+      if (backHome == true && mounted) {
+        widget.state.bgGenTask.reset();
+        widget.state.notifyBgGenChanged();
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
     } catch (e) {
       _timer?.cancel();
+      widget.state.bgGenTask.reset();
+      widget.state.notifyBgGenChanged();
       if (!mounted || _cancelled) return;
       setState(() => _generating = false);
       await showAppModal(
@@ -1878,6 +2238,119 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
         danger: true,
       );
     }
+  }
+
+  Future<List<_SplitPlan>> _planMultiBanks({
+    required LlmProvider master,
+    required String baseTitle,
+    required String sourceText,
+    required String splitHint,
+    required int defaultCount,
+  }) async {
+    final preview = sourceText.length > 6000
+        ? '${sourceText.substring(0, 3000)}\n...（中间内容省略）...\n${sourceText.substring(sourceText.length - 2500)}'
+        : sourceText;
+    final sysPrompt =
+        '你是学习资料拆分规划助手。请严格输出 JSON 数组，不要输出任何额外文字或 markdown 代码块。'
+        '数组每个元素格式为：{"title":"子题库标题","focus":"该子题库聚焦的章节/知识点","questionCount":15}。'
+        '至少 2 个、最多 8 个子题库，questionCount 介于 5 到 50。';
+    final usrPrompt = [
+      '主标题：$baseTitle',
+      '用户拆分要求：${splitHint.isNotEmpty ? splitHint : "按单元、章节或核心知识点自动拆分"}',
+      '单题库默认参考题量：$defaultCount',
+      '资料节选：\n$preview',
+    ].join('\n\n');
+
+    try {
+      final resp = await LlmClientService.chat(
+        provider: master,
+        systemPrompt: sysPrompt,
+        userPrompt: usrPrompt,
+        maxTokens: 1500,
+      );
+      widget.state.logUsage(provider: master, resp: resp);
+      final raw = resp.text.trim();
+      final sIdx = raw.indexOf('[');
+      final eIdx = raw.lastIndexOf(']');
+      if (sIdx >= 0 && eIdx > sIdx) {
+        final decoded = jsonDecode(raw.substring(sIdx, eIdx + 1));
+        if (decoded is List && decoded.isNotEmpty) {
+          final list = <_SplitPlan>[];
+          for (int i = 0; i < decoded.length && i < 8; i++) {
+            final item = decoded[i];
+            if (item is Map) {
+              final t = (item['title'] ?? '').toString().trim();
+              final f = (item['focus'] ?? '').toString().trim();
+              final cRaw = item['questionCount'];
+              final c = (cRaw is num ? cRaw.toInt() : int.tryParse('$cRaw') ?? defaultCount)
+                  .clamp(5, 50);
+              list.add(_SplitPlan(
+                title: t.isNotEmpty ? t : '$baseTitle（${i + 1}）',
+                focus: f,
+                questionCount: c,
+              ));
+            }
+          }
+          if (list.isNotEmpty) return list;
+        }
+      }
+    } catch (_) {
+      // 规划失败时自动降级到本地章节/长度拆分
+    }
+    return _fallbackSplitPlan(
+      baseTitle: baseTitle,
+      sourceText: sourceText,
+      defaultCount: defaultCount,
+    );
+  }
+
+  List<_SplitPlan> _fallbackSplitPlan({
+    required String baseTitle,
+    required String sourceText,
+    required int defaultCount,
+  }) {
+    final trimmed = sourceText.trim();
+    if (trimmed.isEmpty) {
+      return [
+        _SplitPlan(title: '$baseTitle（上）', questionCount: defaultCount),
+        _SplitPlan(title: '$baseTitle（下）', questionCount: defaultCount),
+      ];
+    }
+    final headingReg = RegExp(
+      r'^(?:第[一二三四五六七八九十百千万0-9]+[章节单元讲篇]|Chapter\s+\d+|#{1,2}\s+.+)',
+      multiLine: true,
+    );
+    final matches = headingReg.allMatches(trimmed).toList();
+    if (matches.length >= 2) {
+      final sections = <_SplitPlan>[];
+      for (int i = 0; i < matches.length && sections.length < 6; i++) {
+        final start = matches[i].start;
+        final end = i + 1 < matches.length ? matches[i + 1].start : trimmed.length;
+        final chunk = trimmed.substring(start, end).trim();
+        final heading = matches[i].group(0)?.replaceAll(RegExp(r'^#+\s*'), '').trim() ?? '';
+        if (chunk.length >= 80) {
+          sections.add(_SplitPlan(
+            title: heading.isNotEmpty ? '$baseTitle·$heading' : '$baseTitle（${sections.length + 1}）',
+            focus: heading,
+            questionCount: defaultCount,
+            chunkText: chunk,
+          ));
+        }
+      }
+      if (sections.length >= 2) return sections;
+    }
+    final parts = trimmed.length > 8000 ? 3 : 2;
+    final step = (trimmed.length / parts).ceil();
+    return List.generate(parts, (i) {
+      final start = i * step;
+      final end = math.min(trimmed.length, start + step);
+      return _SplitPlan(
+        title: '$baseTitle（第${i + 1}部分）',
+        focus: '资料第 ${i + 1}/$parts 部分',
+        questionCount: defaultCount,
+        chunkText: trimmed.substring(start, end),
+      );
+    });
   }
 }
 
@@ -1965,92 +2438,7 @@ class _OrbRingPainter extends CustomPainter {
 
     canvas.drawArc(rect, startAngle, sweep, false, arcPaint);
 
-    // 物理流线白光：严格在已完成区间 [startAngle, startAngle + sweep] 内顺时针连续滑行，
-    // 粗细与进度主弧 strokeW 完全一致，带自然淡入淡出与平滑拖尾衰减（无跳变、无分段锯齿）
-    if ((isLiquid || isFrosted) && sweep > 0.10) {
-      final beamLen = math.min(sweep * 0.52, math.pi * 0.58);
-      final endAngle = startAngle + sweep;
-      // 使用 easeInOutCubic 让光束在起点自然涌现、中段流畅加速、抵达末端柔和汇入珠点
-      final eased = spinPhase < 0.5
-          ? 4 * spinPhase * spinPhase * spinPhase
-          : 1 - math.pow(-2 * spinPhase + 2, 3) / 2;
-      final headRaw = startAngle + (sweep + beamLen * 0.85) * eased;
-      final tailRaw = headRaw - beamLen;
-
-      // 严格裁剪在已完成进度弧区间 [startAngle, endAngle] 内
-      final visStart = math.max(startAngle, tailRaw);
-      final visEnd = math.min(endAngle, headRaw);
-      final visSweep = visEnd - visStart;
-
-      if (visSweep > 0.015) {
-        final peakAlpha = isLiquid
-            ? (isDark ? 0.58 : 0.76)
-            : (isDark ? 0.36 : 0.52);
-
-        // 根据可见部分在 [tailRaw, headRaw] 中的相对位置计算柔和淡入淡出
-        double sampleAlpha(double angle) {
-          final u = ((angle - tailRaw) / beamLen).clamp(0.0, 1.0);
-          // 拖尾呈三次方指数衰减，光头处（0.82~1.0）柔和收束模拟真实光学边缘
-          if (u < 0.82) {
-            final t = u / 0.82;
-            return peakAlpha * t * t * t;
-          } else {
-            final t = (1.0 - u) / 0.18;
-            return peakAlpha * (0.28 + 0.72 * t * t);
-          }
-        }
-
-        // 用连续 SweepGradient 在已完成弧段内绘制与 strokeW 等宽的丝滑光束
-        final fracEnd = (visSweep / (2 * math.pi)).clamp(0.002, 1.0);
-        final beamPaint = Paint()
-          ..shader = SweepGradient(
-            startAngle: 0,
-            endAngle: 2 * math.pi,
-            colors: [
-              Colors.white.withValues(alpha: sampleAlpha(visStart)),
-              Colors.white.withValues(alpha: sampleAlpha(visStart + visSweep * 0.35)),
-              Colors.white.withValues(alpha: sampleAlpha(visStart + visSweep * 0.68)),
-              Colors.white.withValues(alpha: sampleAlpha(visStart + visSweep * 0.86)),
-              Colors.white.withValues(alpha: sampleAlpha(visEnd)),
-              Colors.white.withValues(alpha: 0.0),
-            ],
-            stops: [
-              0.0,
-              fracEnd * 0.35,
-              fracEnd * 0.68,
-              fracEnd * 0.86,
-              fracEnd,
-              math.min(1.0, fracEnd + 0.001),
-            ],
-            transform: GradientRotation(visStart),
-          ).createShader(rect)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeW
-          ..strokeCap = StrokeCap.round;
-
-        canvas.drawArc(rect, visStart, visSweep, false, beamPaint);
-
-        // 光束主峰处（严格在可见区间内时）叠加一层与主弧等宽的柔和体积高光
-        final crestAngle = tailRaw + beamLen * 0.82;
-        if (crestAngle >= startAngle + 0.02 && crestAngle <= endAngle - 0.02) {
-          final edgeFade = math.min(
-            (crestAngle - startAngle) / 0.12,
-            (endAngle - crestAngle) / 0.12,
-          ).clamp(0.0, 1.0);
-          final crestPos = Offset(
-            center.dx + math.cos(crestAngle) * radius,
-            center.dy + math.sin(crestAngle) * radius,
-          );
-          canvas.drawCircle(
-            crestPos,
-            strokeW * 0.56,
-            Paint()
-              ..color = Colors.white.withValues(alpha: peakAlpha * 0.45 * edgeFade)
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, isLiquid ? 4.5 : 3.0),
-          );
-        }
-      }
-    }
+    // 无拖尾简洁设计：仅保留圆角渐变主弧与末端珠点
 
     // 进度末端发光珠点
     final tipAngle = startAngle + sweep;
@@ -2085,35 +2473,4 @@ class _OrbRingPainter extends CustomPainter {
       old.spinPhase != spinPhase ||
       old.surfaceMode != surfaceMode ||
       old.isDark != isDark;
-}
-
-class _BouncingDots extends StatelessWidget {
-  final Color color;
-  final AnimationController controller;
-  const _BouncingDots({required this.color, required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (_, __) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(3, (i) {
-            final t = (controller.value * 2 * math.pi) - (i * 0.8);
-            final dy = math.sin(t) * 2.5;
-            return Transform.translate(
-              offset: Offset(0, dy),
-              child: Container(
-                width: 4.5,
-                height: 4.5,
-                margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-            );
-          }),
-        );
-      },
-    );
-  }
 }

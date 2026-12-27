@@ -519,7 +519,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         leading: Icon(Icons.history_edu_outlined, color: p.bar),
                         title: const Text('更新日志',
                             style: TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: const Text('当前版本 v2.5.2'),
+                        subtitle: const Text('当前版本 v2.5.7'),
                         trailing: Icon(Icons.chevron_right_rounded, color: p.bar),
                         onTap: () => Navigator.push(
                           context,
@@ -592,7 +592,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '小新题库 v$kCurrentAppVersion-flutter · 点击访问开源主页',
+                                      '小新题库 v$kCurrentAppVersion',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: p.textMuted,
@@ -619,7 +619,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        '更新源镜像（国内网络推荐选择镜像）',
+                        '更新源镜像',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -627,65 +627,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ...UpdateMirror.presets.map((m) {
-                            final active = _mirrorKey == m.key;
-                            return GestureDetector(
-                              onTap: () {
-                                setState(() => _mirrorKey = m.key);
-                                _saveMirrorPref(m.key, _customMirror);
-                              },
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: Row(
+                          children: [
+                            ...UpdateMirror.presets.map((m) {
+                              final active = _mirrorKey == m.key;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    setState(() => _mirrorKey = m.key);
+                                    _saveMirrorPref(m.key, _customMirror);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: active
+                                          ? p.bar
+                                          : Color.alphaBlend(
+                                              p.bar.withValues(alpha: 0.07),
+                                              p.card),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      m.label,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: active
+                                            ? Colors.white
+                                            : p.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                            GestureDetector(
+                              onTap: _editCustomMirror,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 11, vertical: 6),
+                                    horizontal: 12, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: active
+                                  color: _mirrorKey == 'custom'
                                       ? p.bar
                                       : Color.alphaBlend(
-                                          p.bar.withValues(alpha: 0.07), p.card),
+                                          p.bar.withValues(alpha: 0.07),
+                                          p.card),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  m.label,
+                                  _customMirror.isEmpty ? '自定义镜像' : '自定义',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
-                                    color: active
+                                    color: _mirrorKey == 'custom'
                                         ? Colors.white
                                         : p.textSecondary,
                                   ),
                                 ),
                               ),
-                            );
-                          }),
-                          GestureDetector(
-                            onTap: _editCustomMirror,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 11, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: _mirrorKey == 'custom'
-                                    ? p.bar
-                                    : Color.alphaBlend(
-                                        p.bar.withValues(alpha: 0.07), p.card),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                _customMirror.isEmpty ? '自定义镜像' : '自定义',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: _mirrorKey == 'custom'
-                                      ? Colors.white
-                                      : p.textSecondary,
-                                ),
-                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 14),
                       SizedBox(

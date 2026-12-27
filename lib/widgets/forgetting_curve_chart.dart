@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import 'package:intl/intl.dart';
 import '../services/fsrs_scheduler.dart';
 import '../theme/app_theme.dart';
 
@@ -207,7 +207,7 @@ class _CurvePainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: '${(v * 100).round()}%',
-          style: TextStyle(fontSize: 9.5, color: palette.textMuted),
+          style: TextStyle(fontSize: 10.0, color: palette.textMuted),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -316,7 +316,7 @@ class _CurvePainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: d == 0 ? '今日' : '${d}d',
-          style: TextStyle(fontSize: 9.5, color: palette.textMuted),
+          style: TextStyle(fontSize: 10.0, color: palette.textMuted),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -459,7 +459,7 @@ class _StudyHeatmapState extends State<StudyHeatmap> {
                       child: Center(
                         child: Text(
                           weekdayLabels[row],
-                          style: TextStyle(fontSize: 9.5, color: p.textMuted),
+                          style: TextStyle(fontSize: 10.0, color: p.textMuted),
                         ),
                       ),
                     );
@@ -480,7 +480,7 @@ class _StudyHeatmapState extends State<StudyHeatmap> {
                         child: showMonth
                             ? Text(
                                 '${weekStart.month}月',
-                                style: TextStyle(fontSize: 9.5, color: p.textMuted),
+                                style: TextStyle(fontSize: 10.0, color: p.textMuted),
                               )
                             : const SizedBox.shrink(),
                       ),

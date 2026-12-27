@@ -279,7 +279,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         maxLines: 4,
                       ),
                       fieldBox(
-                        '章节（可选）',
+                        '章节',
                         chapterCtrl,
                         hint: '例如：第一章',
                       ),

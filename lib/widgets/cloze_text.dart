@@ -10,6 +10,7 @@ class ClozeText extends StatefulWidget {
   final double fontSize;
   final bool revealAll;
   final bool bold;
+  final String surfaceMode;
 
   const ClozeText({
     super.key,
@@ -18,6 +19,7 @@ class ClozeText extends StatefulWidget {
     this.fontSize = 16,
     this.revealAll = false,
     this.bold = false,
+    this.surfaceMode = 'solid',
   });
 
   @override
@@ -76,14 +78,67 @@ class _ClozeTextState extends State<ClozeText> {
               margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
               decoration: BoxDecoration(
-                color: open
-                    ? widget.palette.success.withValues(alpha: 0.16)
-                    : widget.palette.bar.withValues(alpha: 0.14),
+                gradient: (widget.surfaceMode == 'liquid' ||
+                        widget.surfaceMode == 'frosted')
+                    ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: open
+                            ? [
+                                widget.palette.success.withValues(
+                                    alpha: widget.surfaceMode == 'liquid'
+                                        ? 0.24
+                                        : 0.18),
+                                widget.palette.card.withValues(
+                                    alpha: widget.surfaceMode == 'liquid'
+                                        ? 0.42
+                                        : 0.65),
+                              ]
+                            : [
+                                widget.palette.bar.withValues(
+                                    alpha: widget.surfaceMode == 'liquid'
+                                        ? 0.26
+                                        : 0.18),
+                                widget.palette.card.withValues(
+                                    alpha: widget.surfaceMode == 'liquid'
+                                        ? 0.40
+                                        : 0.62),
+                              ],
+                      )
+                    : null,
+                color: (widget.surfaceMode == 'liquid' ||
+                        widget.surfaceMode == 'frosted')
+                    ? null
+                    : (open
+                        ? Color.alphaBlend(
+                            widget.palette.success.withValues(alpha: 0.14),
+                            widget.palette.card,
+                          )
+                        : Color.alphaBlend(
+                            widget.palette.bar.withValues(alpha: 0.12),
+                            widget.palette.card,
+                          )),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: open ? widget.palette.success : widget.palette.bar,
-                  width: 1,
+                  color: open
+                      ? widget.palette.success.withValues(
+                          alpha: widget.surfaceMode == 'liquid' ? 0.72 : 0.85)
+                      : widget.palette.bar.withValues(
+                          alpha: widget.surfaceMode == 'liquid' ? 0.65 : 0.80),
+                  width: widget.surfaceMode == 'liquid' ? 1.15 : 1.0,
                 ),
+                boxShadow: widget.surfaceMode == 'liquid'
+                    ? [
+                        BoxShadow(
+                          color: (open
+                                  ? widget.palette.success
+                                  : widget.palette.bar)
+                              .withValues(alpha: 0.18),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
               ),
               child: Text(
                 open

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../models/models.dart';
-import '../services/share_code.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';
@@ -44,7 +44,6 @@ class _BtShareScreenState extends State<BtShareScreen>
   bool _advertising = false;
   bool _sending = false;
   String _statusTip = '';
-  String _code = '';
   double _sendProgress = 0;
   List<ScanResult> _results = [];
   StreamSubscription<List<ScanResult>>? _scanSub;
@@ -366,82 +365,79 @@ class _BtShareScreenState extends State<BtShareScreen>
     }
   }
 
-  Future<void> _importFromCode() async {
-    final raw = _code.trim();
-    if (raw.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先粘贴收到的 XXT2 / 打包口令')),
-      );
-      return;
-    }
-    try {
-      final banks = ShareCodeService.decodeBanks(raw);
-      for (final b in banks) {
-        await widget.state.addOrUpdateBank(b);
-      }
-      if (!mounted) return;
-      final totalQ = banks.fold<int>(0, (sum, b) => sum + b.questions.length);
-      final msg = banks.length == 1
-          ? '已成功接收《${banks.first.title}》（$totalQ 题）'
-          : '已成功接收 ${banks.length} 个题库（共 $totalQ 题）';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-      setState(() => _code = '');
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('解析失败：$e')),
-      );
-    }
-  }
-
-  /// 统一发送与接收模式的顶部雷达 Hero 卡片
+  /// 统一发送与接收模式的顶部雷达 Hero 卡片（多层扩散波纹 + 旋转扫描弧 + 呼吸图标）
   Widget _buildHeroCard({
     required AppPalette p,
     required IconData icon,
     required String title,
     required String subtitle,
     required List<String> pills,
+    required bool animating,
   }) {
+    final onBar = onBarColor(p);
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
       decoration: BoxDecoration(
-        color: p.bar,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(p.bar, Colors.white, p.isDark ? 0.04 : 0.06)!,
+            p.bar,
+            Color.lerp(p.bar, Colors.black, p.isDark ? 0.22 : 0.16)!,
+          ],
+        ),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         children: [
           SizedBox(
-            height: 56,
-            width: 56,
+            height: 88,
+            width: 88,
             child: AnimatedBuilder(
               animation: _pulseCtrl,
-              builder: (_, __) => Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 24 + 30 * _pulseCtrl.value,
-                    height: 24 + 30 * _pulseCtrl.value,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white
-                            .withValues(alpha: 0.55 * (1 - _pulseCtrl.value)),
-                        width: 1.5,
+              builder: (_, __) {
+                final t = _pulseCtrl.value;
+                final breathe = animating
+                    ? (1.0 + 0.06 * math.sin(t * 2 * math.pi))
+                    : 1.0;
+                return CustomPaint(
+                  painter: _BtRadarPainter(
+                    phase: t,
+                    color: onBar,
+                    active: animating,
+                    isReceive: _receiveMode,
+                  ),
+                  child: Center(
+                    child: Transform.scale(
+                      scale: breathe,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: onBar.withValues(alpha: animating ? 0.20 : 0.12),
+                          border: Border.all(
+                            color: onBar.withValues(alpha: 0.42),
+                            width: 1.2,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(icon, color: onBar, size: 24),
                       ),
                     ),
                   ),
-                  Icon(icon, color: onBarColor(p), size: 26),
-                ],
-              ),
+                );
+              },
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             title,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: onBarColor(p),
+              color: onBar,
             ),
           ),
           if (subtitle.isNotEmpty) ...[
@@ -450,20 +446,22 @@ class _BtShareScreenState extends State<BtShareScreen>
               subtitle,
               style: TextStyle(
                 fontSize: 12.5,
-                color: onBarColor(p).withValues(alpha: 0.78),
+                color: onBar.withValues(alpha: 0.78),
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (int i = 0; i < pills.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                _heroPill(pills[i], p),
+          if (pills.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (int i = 0; i < pills.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _heroPill(pills[i], p),
+                ],
               ],
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );
@@ -514,12 +512,10 @@ class _BtShareScreenState extends State<BtShareScreen>
               subtitle: _advertising
                   ? '对方打开「蓝牙传题库」即可发现本机'
                   : '开启广播后可被附近小新题库优先识别',
-              pills: [
-                _advertising ? '接收端在线' : '未广播',
-                '自动接收导入',
-              ],
+              pills: const [],
+              animating: _advertising,
             ),
-            if (_statusTip.isNotEmpty) ...[
+            if (_statusTip.isNotEmpty || !_advertising) ...[
               const SizedBox(height: 10),
               GlassCard(
                 palette: p,
@@ -529,7 +525,9 @@ class _BtShareScreenState extends State<BtShareScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        _statusTip,
+                        _statusTip.isNotEmpty
+                            ? _statusTip
+                            : '点击右侧按钮开启蓝牙接收广播',
                         style: TextStyle(fontSize: 12.5, color: p.textSecondary),
                       ),
                     ),
@@ -544,53 +542,17 @@ class _BtShareScreenState extends State<BtShareScreen>
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            GlassCard(
-              palette: p,
-              surfaceMode: s.settings.surfaceMode,
-              borderRadius: BorderRadius.circular(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '口令码导入',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    maxLines: 4,
-                    onChanged: (v) => _code = v,
-                    decoration: InputDecoration(
-                      hintText: '也可直接粘贴 XXT2 / 打包口令接收…',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  MiniBtn(
-                    label: '立即导入',
-                    palette: p,
-                    primary: true,
-                    onTap: _importFromCode,
-                  ),
-                ],
-              ),
-            ),
           ] else ...[
             _buildHeroCard(
               p: p,
               icon: Icons.bluetooth_searching_rounded,
               title: _scanning ? '正在搜寻附近设备' : '扫描完成',
-              subtitle: '请让对方打开「导入题库 → 蓝牙接收题库」',
+              subtitle: '',
               pills: [
                 '已选 ${picked.length} 个题库',
                 '共 $_pickedQuestionCount 题',
               ],
+              animating: _scanning,
             ),
             if (_sending || _statusTip.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -862,4 +824,79 @@ class _BtShareScreenState extends State<BtShareScreen>
       ),
     );
   }
+}
+
+class _BtRadarPainter extends CustomPainter {
+  final double phase;
+  final Color color;
+  final bool active;
+  final bool isReceive;
+
+  const _BtRadarPainter({
+    required this.phase,
+    required this.color,
+    required this.active,
+    required this.isReceive,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final maxR = size.width / 2;
+
+    // 静态底环
+    canvas.drawCircle(
+      center,
+      maxR * 0.72,
+      Paint()
+        ..color = color.withValues(alpha: 0.14)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    if (!active) return;
+
+    // 三层错峰扩散波纹
+    for (int i = 0; i < 3; i++) {
+      final p = (phase + i / 3.0) % 1.0;
+      final r = 22.0 + (maxR - 22.0) * p;
+      final alpha = (1.0 - p) * (1.0 - p) * 0.55;
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..color = color.withValues(alpha: alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+    }
+
+    // 旋转雷达扫描扇弧（发送端顺时针，接收端柔和反向双弧）
+    final rect = Rect.fromCircle(center: center, radius: maxR * 0.78);
+    final angle = (isReceive ? -1 : 1) * phase * 2 * math.pi;
+    final sweepPaint = Paint()
+      ..shader = SweepGradient(
+        startAngle: 0,
+        endAngle: 2 * math.pi,
+        tileMode: TileMode.clamp,
+        colors: [
+          color.withValues(alpha: 0.0),
+          color.withValues(alpha: 0.65),
+        ],
+        stops: const [0.0, 0.28],
+        transform: GradientRotation(angle),
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(rect, angle, math.pi * 0.56, false, sweepPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BtRadarPainter old) =>
+      old.phase != phase ||
+      old.active != active ||
+      old.color != color ||
+      old.isReceive != isReceive;
 }

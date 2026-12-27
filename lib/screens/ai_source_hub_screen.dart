@@ -441,7 +441,7 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
                       ),
                       const SizedBox(height: 14),
                       MiniBtn(
-                        label: '选择文档（支持多选）',
+                        label: '选择文档',
                         palette: p,
                         onTap: _runningOcr ? null : _pickDocuments,
                       ),
@@ -527,27 +527,17 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
                   ),
                 ],
 
-                const SizedBox(height: 18),
-                MiniBtn(
-                  label: _runningOcr
-                      ? '正在本地 OCR 识别…'
-                      : (totalSelected > 0
-                          ? '下一步：配置 AI 出题（已选 $totalSelected 项）'
-                          : '跳过素材，直接配置 AI 出题'),
-                  palette: p,
-                  primary: totalSelected > 0,
-                  onTap: _runningOcr
-                      ? null
-                      : (totalSelected > 0
-                          ? _proceedToGenerate
-                          : () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      AiGenerateScreen(state: widget.state),
-                                ),
-                              )),
-                ),
+                if (totalSelected > 0 || _runningOcr) ...[
+                  const SizedBox(height: 18),
+                  MiniBtn(
+                    label: _runningOcr
+                        ? '正在本地 OCR 识别…'
+                        : '下一步：配置 AI 出题（已选 $totalSelected 项）',
+                    palette: p,
+                    primary: true,
+                    onTap: _runningOcr ? null : _proceedToGenerate,
+                  ),
+                ],
               ],
             ),
           ),

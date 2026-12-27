@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
@@ -104,6 +105,17 @@ class _StatsScreenState extends State<StatsScreen> {
           }();
 
     final softTint = Color.alphaBlend(p.bar.withValues(alpha: 0.08), p.card);
+
+    final trendCard = _buildScoreTrendCard(
+      scopedRecords: scopedRecords,
+      palette: p,
+      surfaceMode: s.settings.surfaceMode,
+    );
+    final weeklyAccCard = _buildWeeklyAccuracyCard(
+      scopedRecords: scopedRecords,
+      palette: p,
+      surfaceMode: s.settings.surfaceMode,
+    );
 
     final curveCard = GlassCard(
       palette: p,
@@ -338,7 +350,16 @@ class _StatsScreenState extends State<StatsScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    if (isWide)
+                    if (isWide) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: trendCard),
+                          const SizedBox(width: 12),
+                          Expanded(child: weeklyAccCard),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -346,8 +367,12 @@ class _StatsScreenState extends State<StatsScreen> {
                           const SizedBox(width: 12),
                           Expanded(child: heatmapCard),
                         ],
-                      )
-                    else ...[
+                      ),
+                    ] else ...[
+                      trendCard,
+                      const SizedBox(height: 12),
+                      weeklyAccCard,
+                      const SizedBox(height: 12),
                       curveCard,
                       const SizedBox(height: 12),
                       heatmapCard,
@@ -653,4 +678,339 @@ class _StatsScreenState extends State<StatsScreen> {
       ),
     );
   }
+
+  Widget _buildScoreTrendCard({
+    required List<PracticeRecord> scopedRecords,
+    required AppPalette palette,
+    required String surfaceMode,
+  }) {
+    final sorted = List<PracticeRecord>.from(scopedRecords)
+      ..sort((a, b) => a.finishedAt.compareTo(b.finishedAt));
+    final recent = sorted.length > 10 ? sorted.sublist(sorted.length - 10) : sorted;
+    final pcts = recent.map((r) => (r.accuracy * 100).round().clamp(0, 100)).toList();
+    final avgPct = pcts.isEmpty
+        ? 0
+        : (pcts.reduce((a, b) => a + b) / pcts.length).round();
+    final maxPct = pcts.isEmpty ? 0 : pcts.reduce(math.max);
+    final minPct = pcts.isEmpty ? 0 : pcts.reduce(math.min);
+    final fmt = DateFormat('MM-dd');
+    final startLabel = recent.isEmpty
+        ? '--'
+        : fmt.format(DateTime.fromMillisecondsSinceEpoch(recent.first.finishedAt));
+    final endLabel = recent.isEmpty
+        ? '--'
+        : fmt.format(DateTime.fromMillisecondsSinceEpoch(recent.last.finishedAt));
+
+    return GlassCard(
+      palette: palette,
+      surfaceMode: surfaceMode,
+      borderRadius: BorderRadius.circular(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '成绩走势',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '最近 ${recent.length} 次',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: palette.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _trendStat('平均', '$avgPct%', palette),
+              const SizedBox(width: 14),
+              _trendStat('最高', '$maxPct%', palette),
+              const SizedBox(width: 14),
+              _trendStat('最低', '$minPct%', palette),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (recent.isEmpty)
+            SizedBox(
+              height: 120,
+              child: Center(
+                child: Text(
+                  '当前范围暂无练习记录',
+                  style: TextStyle(fontSize: 12.5, color: palette.textMuted),
+                ),
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 132,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _ScoreTrendPainter(
+                  values: pcts,
+                  lineColor: palette.bar,
+                  gridColor: palette.line,
+                  dotBorderColor: palette.card,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(startLabel,
+                    style: TextStyle(fontSize: 11, color: palette.textMuted)),
+                if (recent.length > 1)
+                  Text(endLabel,
+                      style: TextStyle(fontSize: 11, color: palette.textMuted)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _trendStat(String label, String value, AppPalette palette) {
+    return RichText(
+      text: TextSpan(
+        style: TextStyle(fontSize: 12.5, color: palette.textMuted),
+        children: [
+          TextSpan(text: '$label '),
+          TextSpan(
+            text: value,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeeklyAccuracyCard({
+    required List<PracticeRecord> scopedRecords,
+    required AppPalette palette,
+    required String surfaceMode,
+  }) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final fmtKey = DateFormat('yyyy-MM-dd');
+    final fmtMd = DateFormat('MM-dd');
+    const weekNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+    final dayBuckets = <String, List<double>>{};
+    for (final r in scopedRecords) {
+      final key = fmtKey.format(DateTime.fromMillisecondsSinceEpoch(r.finishedAt));
+      (dayBuckets[key] ??= []).add(r.accuracy * 100);
+    }
+
+    int practicedDays = 0;
+    double sumActive = 0;
+    final days = List.generate(7, (i) {
+      final d = today.subtract(Duration(days: 6 - i));
+      final key = fmtKey.format(d);
+      final list = dayBuckets[key];
+      final hasData = list != null && list.isNotEmpty;
+      final avg = hasData
+          ? (list.reduce((a, b) => a + b) / list.length).round().clamp(0, 100)
+          : 0;
+      if (hasData) {
+        practicedDays++;
+        sumActive += avg;
+      }
+      return (
+        md: fmtMd.format(d),
+        wk: weekNames[d.weekday - 1],
+        hasData: hasData,
+        pct: avg,
+      );
+    });
+
+    final overallAvg =
+        practicedDays == 0 ? 0 : (sumActive / practicedDays).round();
+
+    return GlassCard(
+      palette: palette,
+      surfaceMode: surfaceMode,
+      borderRadius: BorderRadius.circular(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '近 7 天正确率',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '平均 $overallAvg% · $practicedDays 天有练习',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: palette.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 152,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: days.map((d) {
+                final barH = d.hasData
+                    ? math.max(8.0, (d.pct / 100.0) * 92.0)
+                    : 6.0;
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (d.hasData) ...[
+                        Text(
+                          '${d.pct}%',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: palette.bar,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      Container(
+                        width: 24,
+                        height: barH,
+                        decoration: BoxDecoration(
+                          color: d.hasData
+                              ? palette.bar
+                              : palette.bar.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        d.md,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: d.hasData
+                              ? palette.textPrimary
+                              : palette.textMuted,
+                          fontWeight:
+                              d.hasData ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        d.wk,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: palette.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoreTrendPainter extends CustomPainter {
+  final List<int> values;
+  final Color lineColor;
+  final Color gridColor;
+  final Color dotBorderColor;
+
+  const _ScoreTrendPainter({
+    required this.values,
+    required this.lineColor,
+    required this.gridColor,
+    required this.dotBorderColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padX = 8.0;
+    const padY = 10.0;
+    final usableW = math.max(1.0, size.width - padX * 2);
+    final usableH = math.max(1.0, size.height - padY * 2);
+
+    // 水平虚线参考线（0%、50%、100%）
+    final dashPaint = Paint()
+      ..color = gridColor.withValues(alpha: 0.85)
+      ..strokeWidth = 1.0;
+    for (final frac in [0.0, 0.5, 1.0]) {
+      final y = padY + usableH * frac;
+      double x = 0;
+      while (x < size.width) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(size.width, x + 4), y),
+          dashPaint,
+        );
+        x += 8;
+      }
+    }
+
+    if (values.isEmpty) return;
+
+    final points = <Offset>[];
+    for (int i = 0; i < values.length; i++) {
+      final x = values.length == 1
+          ? size.width / 2
+          : padX + (i / (values.length - 1)) * usableW;
+      final y = padY + usableH * (1.0 - (values[i].clamp(0, 100) / 100.0));
+      points.add(Offset(x, y));
+    }
+
+    if (points.length >= 2) {
+      final path = Path()..moveTo(points.first.dx, points.first.dy);
+      for (int i = 1; i < points.length; i++) {
+        path.lineTo(points[i].dx, points[i].dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = lineColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..strokeJoin = StrokeJoin.round
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    final borderPaint = Paint()
+      ..color = dotBorderColor
+      ..style = PaintingStyle.fill;
+    final dotPaint = Paint()
+      ..color = lineColor
+      ..style = PaintingStyle.fill;
+    for (final pt in points) {
+      canvas.drawCircle(pt, 5.2, borderPaint);
+      canvas.drawCircle(pt, 3.6, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScoreTrendPainter old) =>
+      old.values != values ||
+      old.lineColor != lineColor ||
+      old.gridColor != gridColor;
 }

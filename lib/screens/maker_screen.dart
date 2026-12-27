@@ -267,11 +267,11 @@ class _MakerScreenState extends State<MakerScreen> {
           TextField(
             controller: _expCtrl,
             maxLines: 2,
-            decoration: const InputDecoration(labelText: '解析（可选）'),
+            decoration: const InputDecoration(labelText: '解析'),
           ),
           TextField(
             controller: _chapterCtrl,
-            decoration: const InputDecoration(labelText: '章节（可选）'),
+            decoration: const InputDecoration(labelText: '章节'),
           ),
           const SizedBox(height: 12),
           QuestionImageEditorBar(
