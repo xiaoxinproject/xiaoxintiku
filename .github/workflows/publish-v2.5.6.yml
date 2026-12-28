@@ -1,0 +1,30 @@
+name: publish-v2.5.6
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v2.5.6.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify APK
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-delay 3 --retry-all-errors -o xiaoxintiku-v2.5.6-arm64-release.apk "https://aka.doubaocdn.com/s/TJtGr7GhHT"
+          ls -l xiaoxintiku-v2.5.6-arm64-release.apk
+          test "$(stat -c '%s' xiaoxintiku-v2.5.6-arm64-release.apk)" = "111180248"
+          echo "73033353c9b112cc35398a110f0819e6977c8707593f5b4803ff6c3ccba467f4  xiaoxintiku-v2.5.6-arm64-release.apk" | sha256sum -c -
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo 'IyMg5bCP5paw6aKY5bqTIEZsdXR0ZXIg5a6J5Y2T54mIIHYyLjUuNgoK5pys5qyh5pu05paw6IGa54SmICoq5rex6Imy5qih5byP6Imy5b2p6Ieq6YCC5bqU44CB5p6B566A5paH5qGI57uf5LiA5LiO5bCP5a2X5Y+35Y+v6K+75oCn5LyY5YyWKirvvIzlubbljIXlkKsgdjIuNS4y4oCTdjIuNS41IOeahOWFqOmDqOaUuei/m+OAggoKIyMjIPCfk6Yg5a6J6KOF5YyFCi0g5paH5Lu277yaYHhpYW94aW50aWt1LXYyLjUuNi1hcm02NC1yZWxlYXNlLmFwa2AKLSDlpKflsI/vvJrnuqYgMTExLjIgTULvvIgxMTEsMTgwLDI0OCDlrZfoioLvvIkKLSDns7vnu5/opoHmsYLvvJpBbmRyb2lkIDguMO+8iEFQSSAyNu+8ieWPiuS7peS4iu+8jGFybTY0LXY4YQotIFNIQS0yNTbvvJpgNzMwMzMzNTNjOWIxMTJjYzM1Mzk4YTExMGYwODE5ZTY5NzdjODcwNzU5M2Y1YjQ4MDNmZjZjM2NjYmE0NjdmNGAKLSDor7TmmI7vvJrkvb/nlKggQW5kcm9pZCDosIPor5Xnrb7lkI3mnoTlu7rvvIzpgILlkIjnm7TmjqXlronoo4XkvZPpqowKCiMjIyDinKggdjIuNS42IOabtOaWsOWGheWuuQotIOS/ruWkjeWBmumimOS4jumXquWNoemhteWcqOa3seiJsuaooeW8j+S4i+mDqOWIhuehrOe8lueggea1heiJsuiDjOaZr+WIuuecvOeUseeahOmXrumimO+8iOaUtuiXj+agh+etvuOAgeetlOahiOS4juino+aekOW+veeroOOAgeato+ehruetlOahiOWNoeeJh+S4juacqumFjee9ruaooeWei+aPkOekuuaoquW5hee7n+S4gOmaj+S4u+mimOiJsuiHqumAguW6lO+8iQotIOe7n+S4gOeyvueugOWQhOeVjOmdouaui+eVmeeahOaLrOWPt+ivtOaYjuaWh+ahiO+8iOabtOaWsOa6kOmVnOWDj+OAgeS4gOmUrueUn+aIkOaMluepuumBrue9qeOAgeihpeWFheivtOaYjuaIlueymOi0tOaWh+acrOOAgeeroOiKguOAgeino+aekO+8iQotIOWwhumBl+W/mOabsue6v+WdkOagh+WIu+W6puS4juWBmumimOmhtSA5LjVweCDlvq7lrZflj7fnu5/kuIDmj5DljYfoh7MgMTAuMHB477yM5o+Q5Y2H5bCP5bGP5Y+v6K+75oCnCgojIyMg8J+nqSDlt7LljIXlkKvnmoQgdjIuNS41IC8gdjIuNS40IC8gdjIuNS4zIOaUuei/mwotICoq5ZCO5Y+w55Sf5oiQ5rWu56qXKirvvJrml6Dmi5blsL7nroDmtIHlnIblvKfov5vluqbnjq/vvIzmlK/mjIHkuK3pgJTov5Tlm57lkI7pgJrov4fmgqzmta7ov5vluqbog7blm4rmgaLlpI3nlJ/miJDov5vluqbnlYzpnaLvvIzlrozmiJDlkI7lj6/pgInmi6nnlZnlnKjlvZPliY3miJbov5Tlm57pppbpobUKLSAqKumXquWNoeS4juaMluepuioq77ya5oyW56m644CM54K55Ye75pi+6ZqQ44CN6YGu572p6Lef6ZqP5Li76aKY6aKc6Imy5LiO5p2Q6LSo5Yqo5oCB5Y+Y5YyW77yb57+76L2s6Zeq5Y2h6Iez6IOM6Z2i5ZCO6Kej5p6Q5Yy66YGu572p6Ieq5Yqo5pi+56S6562U5qGI77yM5L+u5aSN5YiH6aKY5Yqo55S75pa55ZCR6Zeu6aKYCi0gKirop4bop4nkuI7lrabmg4UqKu+8muejqOeggui0qOaEn+S4jua2suaAgeeOu+eSg+aViOaenOWinuW8uuOAgeW6lemDqOaCrOa1ruiDtuWbiuWvvOiIqueOu+eSg+WxguasoeWNh+e6p++8m+WtpuaDhemhteaWsOWinuaIkOe7qei1sOWKv+aKmOe6v+S4jui/kSA3IOWkqeato+ehrueOh+afseeKtuWbvgotICoq55Sf5oiQ5LiO5YiG5LqrKirvvJrmlK/mjIHmjInljZXlhYPmiJbnn6Xor4bngrnmi4bliIbnlJ/miJDlpJrkuKrpopjlupPlubblvZLlhaXlkIzkuIDpopjlupPpm4bvvJvkv67lpI3pppbpobXlpJrpgInpopjlupPliIbkuqvku4Xlr7zlh7rnrKzkuIDkuKrpopjlupPnmoTpl67popjvvIzmlLnkuLrlkIjlubbkuLrljZXkuKogYC54eHRgIHYyIOWIhuS6qwotICoq6JOd54mZ5LiO5oCn6IO9KirvvJrok53niZnpobXph43lgZrlpJrlsYLmianmlaPms6LnurnkuI7ml4vovazpm7fovr7miavmj4/liqjmlYjvvJtSZWxlYXNlIOaehOW7uuW8gOWQryBSOCDmt7fmt4bkuI7otYTmupDljovnvKnvvIxQREYg5a+85Ye65o6S54mI5LiO5oCn6IO95LyY5YyWCgojIyMg8J+nqiDpqozor4Hmg4XlhrUKLSBgZmx1dHRlciBhbmFseXplYO+8mjAgZXJyb3IgLyAwIHdhcm5pbmfvvIg0MiDmnaEgaW5mb++8iQotIGBmbHV0dGVyIHRlc3Rg77yaNyDpobnljZXlhYPmtYvor5Xlhajpg6jpgJrov4cKLSBBUEsg5qCh6aqM77yaYGFwa3NpZ25lcmAgdjIg562+5ZCN6aqM6K+B6YCa6L+H77yb5YyF5ZCNIGBjb20ueGlhb3hpbnRpa3UuZmx1dHRlcmDvvIx2ZXJzaW9uQ29kZSAyNTbvvIx2ZXJzaW9uTmFtZSAyLjUuNu+8jG1pblNkayAyNiAvIHRhcmdldFNkayAzNgo=' | base64 -d > release-notes.md
+          gh release create v2.5.6 xiaoxintiku-v2.5.6-arm64-release.apk --target "${{ github.sha }}" --title "小新题库 v2.5.6" --notes-file release-notes.md
