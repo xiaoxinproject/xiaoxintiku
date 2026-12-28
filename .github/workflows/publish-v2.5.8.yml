@@ -1,0 +1,53 @@
+name: publish-v2.5.8
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v2.5.8.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify APK
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-delay 3 --retry-all-errors -o xiaoxintiku-v2.5.8-arm64-release.apk "https://aka.doubaocdn.com/s/QBz4y5uW6Q"
+          ls -l xiaoxintiku-v2.5.8-arm64-release.apk
+          test "$(stat -c '%s' xiaoxintiku-v2.5.8-arm64-release.apk)" = "111245788"
+          echo "fa2196eded438ea7a8f5c40e2e3e11993199b55d450be79d5d225cda263e36be  xiaoxintiku-v2.5.8-arm64-release.apk" | sha256sum -c -
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          ## 小新题库 Flutter 安卓版 v2.5.8
+
+          本次更新带来 **悬浮进度窗拖动与跨边液滴动画、后台生成悬浮窗生命周期修复、OCR 设置页精简**，并包含此前版本的改进。
+
+          ### 📦 安装包
+          - 文件：`xiaoxintiku-v2.5.8-arm64-release.apk`
+          - 大小：约 111.2 MB（111,245,788 字节）
+          - 系统要求：Android 8.0（API 26）及以上，arm64-v8a
+          - SHA-256：`fa2196eded438ea7a8f5c40e2e3e11993199b55d450be79d5d225cda263e36be`
+          - 说明：使用 Android 调试签名构建，适合直接安装体验
+
+          ### ✨ v2.5.8 更新内容
+          - 悬浮进度窗支持上下拖动与左右跨边吸附，脱离与接触屏幕边缘时呈现水滴拉丝脱离与回弹吸附动画，并实时记忆位置
+          - 生成等待页进入自动隐藏悬浮窗、退出重新显示，监听应用生命周期修复切回前台后悬浮窗消失的问题
+          - 修复题库生成等待页出现两个返回键且下方圆形返回键无效的问题，仅保留顶部导航栏返回键
+          - OCR 设置页已下载 PP-OCRv6 模型时移除冗余「启用 PP-OCRv6」按钮，仅保留「删除模型」按钮（点击卡片即可切换启用）
+          - 包含深色模式色彩自适应、极简文案统一、小字号可读性优化与后台生成浮窗、蓝牙雷达动效、学情双图表、PDF 导出优化等此前版本改进
+
+          ### 🧪 验证情况
+          - `flutter analyze`：0 error / 0 warning（44 条 info）
+          - `flutter test`：7 项单元测试全部通过
+          - APK 校验：`apksigner` v2 签名验证通过；包名 `com.xiaoxintiku.flutter`，versionCode 258，versionName 2.5.8，minSdk 26 / targetSdk 36
+          EOF
+          gh release create v2.5.8 xiaoxintiku-v2.5.8-arm64-release.apk --target "${{ github.sha }}" --title "小新题库 v2.5.8" --notes-file release-notes.md
