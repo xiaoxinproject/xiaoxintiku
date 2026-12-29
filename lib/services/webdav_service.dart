@@ -101,7 +101,7 @@ class WebDavService {
       syncTaskName,
       syncTaskName,
       frequency: Duration(hours: cfg.intervalHours.clamp(1, 24)),
-      existingWorkPolicy: ExistingWorkPolicy.replace,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       constraints: Constraints(networkType: NetworkType.connected),
       backoffPolicy: BackoffPolicy.exponential,
       backoffPolicyDelay: const Duration(minutes: 15),

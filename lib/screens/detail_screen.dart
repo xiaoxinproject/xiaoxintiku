@@ -742,7 +742,10 @@ class _DetailScreenState extends State<DetailScreen> {
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => BtShareScreen(state: widget.state),
+          builder: (_) => BtShareScreen(
+            state: widget.state,
+            initialBankIds: [bank.id],
+          ),
         ),
       );
     } else if (val == 'share_xxt_file') {

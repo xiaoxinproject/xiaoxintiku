@@ -15,6 +15,28 @@ class ChangelogEntry {
 /// 更新日志（2.2.0 之后全部更新已整合至 2.3.0）
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '2.5.9',
+    date: '2026-12-29',
+    headline: '修复双端蓝牙互传、版本号同步与全页面 UI 细节优化',
+    changes: [
+      '优化安卓端 GATT 服务端：等待服务注册完成再开启广播，补齐设备名广播与实时接收进度回传',
+      '修复小程序向安卓端发送题库时选择题答案索引字段（correctOptionIndices）未兼容的问题',
+      '优化接收大体积带图题库时的内存性能（消除逐包全量拷贝），发送端改为先发现服务再协商 MTU',
+      '优化全站最小字号、圆角进度条、水波纹触控反馈与动画/图表重绘隔离（RepaintBoundary）',
+      '统一关于应用与各模块版本号来源为 kCurrentAppVersion（v2.5.9）',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.5.8',
+    date: '2026-12-28',
+    headline: '蓝牙大题库传输优化、多选同步修复与 PDF 导出提速',
+    changes: [
+      '修复多选题库与详情菜单进入蓝牙分享页时未同步所选题库的问题',
+      '优化 PDF 导出：HTML 构建移至后台 Isolate，精简打印样式并提升渲染速度',
+      '优化蓝牙发送 LEN 长度头与 ACK 流控，降低大体积带图题库传输中断概率',
+    ],
+  ),
+  ChangelogEntry(
     version: '2.5.7',
     date: '2026-12-27',
     headline: '悬浮进度窗可拖动跨边液滴动画、修复重复返回键与后台切回消失问题',

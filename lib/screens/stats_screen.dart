@@ -753,12 +753,14 @@ class _StatsScreenState extends State<StatsScreen> {
             SizedBox(
               height: 132,
               width: double.infinity,
-              child: CustomPaint(
+              child: RepaintBoundary(
+                child: CustomPaint(
                 painter: _ScoreTrendPainter(
                   values: pcts,
                   lineColor: palette.bar,
                   gridColor: palette.line,
                   dotBorderColor: palette.card,
+                ),
                 ),
               ),
             ),
@@ -904,7 +906,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       Text(
                         d.md,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11.0,
                           color: d.hasData
                               ? palette.textPrimary
                               : palette.textMuted,
@@ -916,7 +918,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       Text(
                         d.wk,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11.0,
                           color: palette.textMuted,
                         ),
                       ),

@@ -301,8 +301,13 @@ class Question {
   factory Question.fromJson(Map<String, dynamic> json) {
     final type = QuestionType.fromCode(json['type'] as String?);
     final rawOpts = json['options'] as List<dynamic>? ?? const [];
-    final rawIdx = json['answerIndices'] as List<dynamic>? ?? const [];
-    final rawAns = json['correctAnswers'] as List<dynamic>? ?? const [];
+    final rawIdx = (json['answerIndices'] ?? json['correctOptionIndices']) as List<dynamic>? ?? const [];
+    final rawAnsField = json['correctAnswers'];
+    final rawAns = rawAnsField is List
+        ? rawAnsField
+        : (rawAnsField != null && rawAnsField.toString().trim().isNotEmpty
+            ? [rawAnsField]
+            : const <dynamic>[]);
     final rawKw = json['keywords'] as List<dynamic>? ?? const [];
     final rawTags = json['tags'] as List<dynamic>? ?? const [];
     final rawImgs = json['images'] as List<dynamic>? ?? const [];
@@ -312,9 +317,15 @@ class Question {
         .where((e) => e >= 0)
         .toList();
 
-    // 兼容小程序旧版 answerIndex / answer 字段
-    if (parsedIdx.isEmpty && json['answerIndex'] is num) {
-      parsedIdx = [(json['answerIndex'] as num).toInt()];
+    // 兼容小程序 answerIndex / correctOptionIndex 字段
+    if (parsedIdx.isEmpty) {
+      final singleIdx = json['answerIndex'] ?? json['correctOptionIndex'];
+      if (singleIdx is num) {
+        parsedIdx = [singleIdx.toInt()];
+      } else if (singleIdx != null) {
+        final parsed = int.tryParse(singleIdx.toString());
+        if (parsed != null && parsed >= 0) parsedIdx = [parsed];
+      }
     }
 
     return Question(
@@ -893,7 +904,7 @@ class XxtManifest {
 
   const XxtManifest({
     this.formatVersion = 2,
-    this.appVersion = '2.5.7',
+    this.appVersion = '2.5.9',
     this.dbVersion = 2,
     required this.exportedAt,
     required this.dataSha256,

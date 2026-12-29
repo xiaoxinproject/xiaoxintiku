@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -30,6 +31,14 @@ class PdfExporterService {
     }
     if (text.contains('\$') || text.contains('\\')) {
       text = MarkdownMathView.formatInlineMath(text);
+    }
+    // 快路径：纯文本直接返回，减少 HtmlEscape 与字符串分配
+    if (!text.contains('&') &&
+        !text.contains('<') &&
+        !text.contains('>') &&
+        !text.contains('"') &&
+        !text.contains('\n')) {
+      return text;
     }
     final escaped = _esc.convert(text);
     return escaped.contains('\n') ? escaped.replaceAll('\n', '<br/>') : escaped;
@@ -77,51 +86,49 @@ class PdfExporterService {
     }
   }
   body {
-    font-family: -apple-system, "Noto Sans SC", "MiSans", "HarmonyOS Sans SC", "PingFang SC", sans-serif;
+    font-family: "Noto Sans SC", sans-serif;
     color: #111827;
     font-size: 10.5pt;
-    line-height: 1.55;
+    line-height: 1.5;
     margin: 0;
   }
   .header {
-    border-bottom: 2px solid #1f2937;
-    padding-bottom: 8px;
-    margin-bottom: 12px;
+    border-bottom: 1.5px solid #1f2937;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
   }
-  .title { font-size: 18pt; font-weight: 700; margin: 0 0 4px 0; text-align: center; }
+  .title { font-size: 17pt; font-weight: 700; margin: 0 0 4px 0; text-align: center; }
   .meta { font-size: 9.5pt; color: #4b5563; text-align: center; }
   .exam-bar {
-    margin-top: 8px;
-    padding: 6px 10px;
+    margin-top: 6px;
+    padding: 5px 8px;
     background: #f8fafc;
     border: 1px solid #cbd5e1;
-    border-radius: 4px;
     font-size: 9.5pt;
     color: #334155;
-    display: flex;
-    justify-content: space-between;
+    text-align: center;
   }
+  .exam-bar span { margin: 0 10px; }
   .section-head {
-    margin: 14px 0 8px 0;
-    padding: 4px 10px;
+    margin: 12px 0 6px 0;
+    padding: 4px 8px;
     background: #eef2ff;
-    border-left: 4px solid #3730a3;
-    font-size: 11.5pt;
+    border-left: 3px solid #3730a3;
+    font-size: 11pt;
     font-weight: 700;
     color: #1e1b4b;
     page-break-after: avoid;
   }
-  .q { margin-bottom: 11px; page-break-inside: avoid; contain: layout style; }
-  .stem { font-weight: 600; margin-bottom: 4px; }
-  .q-img-wrap { margin: 5px 0; }
-  .q-img { max-width: 92%; max-height: 220px; border-radius: 4px; border: 1px solid #e5e7eb; }
+  .q { margin-bottom: 10px; page-break-inside: avoid; contain: layout style; }
+  .stem { font-weight: 600; margin-bottom: 3px; }
+  .q-img-wrap { margin: 4px 0; }
+  .q-img { max-width: 90%; max-height: 220px; border: 1px solid #e5e7eb; }
   .opt { padding-left: 16px; margin: 2px 0; font-size: 10pt; color: #1f2937; }
   .ans-box {
     margin-top: 4px;
-    padding: 6px 10px;
+    padding: 5px 8px;
     background: #ecfdf5;
     border-left: 3px solid #10b981;
-    border-radius: 4px;
     font-size: 9.5pt;
     color: #065f46;
   }
@@ -272,7 +279,10 @@ class PdfExporterService {
     PdfProgressCallback? onProgress,
   }) async {
     onProgress?.call(0.18, '正在排版 ${bank.questions.length} 道题目…');
-    final html = _buildPaperHtml(bank, includeAnswers: includeAnswers);
+    final html = await compute(
+      _buildPaperHtmlIsolate,
+      _PaperHtmlArgs(bank, includeAnswers),
+    );
     onProgress?.call(0.55, '正在渲染中文、图片与公式…');
     try {
       final bytes = await _convertHtmlToPdfSafe(html);
@@ -307,7 +317,7 @@ class PdfExporterService {
     PdfProgressCallback? onProgress,
   }) async {
     onProgress?.call(0.22, '正在整理本次练习数据…');
-    final html = _buildReportHtml(record);
+    final html = await compute(_buildReportHtmlIsolate, record);
     onProgress?.call(0.6, '正在渲染报告页面…');
     try {
       final bytes = await _convertHtmlToPdfSafe(html);
@@ -470,3 +480,15 @@ class PdfExporterService {
     }
   }
 }
+
+class _PaperHtmlArgs {
+  final QuestionBank bank;
+  final bool includeAnswers;
+  const _PaperHtmlArgs(this.bank, this.includeAnswers);
+}
+
+String _buildPaperHtmlIsolate(_PaperHtmlArgs args) =>
+    PdfExporterService._buildPaperHtml(args.bank, includeAnswers: args.includeAnswers);
+
+String _buildReportHtmlIsolate(PracticeRecord record) =>
+    PdfExporterService._buildReportHtml(record);

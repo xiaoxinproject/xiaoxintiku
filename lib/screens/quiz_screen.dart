@@ -181,11 +181,14 @@ class _QuizScreenState extends State<QuizScreen> {
                   else
                     _buildQuizHeader(p, isMemorize),
                   if (!isFlashcard) ...[
-                    LinearProgressIndicator(
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
                       value: (_index + 1) / _queue.length,
-                      minHeight: 3.5,
+                      minHeight: 4.5,
                       color: p.bar,
                       backgroundColor: p.line.withValues(alpha: 0.4),
+                    ),
                     ),
                     _buildMetaRow(p, isMemorize),
                   ],
@@ -532,7 +535,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 label: keyHint,
                 palette: widget.state.palette,
                 margin: const EdgeInsets.only(left: 5),
-                fontSize: 10.0,
+                fontSize: 11.0,
               ),
           ],
         ),
@@ -910,7 +913,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   label: keyHint,
                   onPrimary: true,
                   margin: const EdgeInsets.only(left: 6),
-                  fontSize: 10,
+                  fontSize: 11.0,
                 ),
             ],
           ),
@@ -1434,7 +1437,7 @@ class _QuizScreenState extends State<QuizScreen> {
                         label: '←',
                         palette: p,
                         margin: const EdgeInsets.only(left: 6),
-                        fontSize: 10,
+                        fontSize: 11.0,
                       ),
                     ],
                   ),
@@ -1474,7 +1477,7 @@ class _QuizScreenState extends State<QuizScreen> {
                         label: 'Space',
                         onPrimary: true,
                         margin: EdgeInsets.only(left: 8),
-                        fontSize: 10,
+                        fontSize: 11.0,
                       ),
                     ],
                   ),

@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../models/models.dart';
+import '../services/share_code.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';
@@ -32,7 +34,9 @@ class _BtShareScreenState extends State<BtShareScreen>
   static const MethodChannel _peripheralChannel =
       MethodChannel('com.xiaoxintiku.flutter/ble_peripheral');
   static final Guid _serviceUuid = Guid('0000ffe0-0000-1000-8000-00805f9b34fb');
+  static final Guid _legacyServiceUuid = Guid('0000ffa0-0000-1000-8000-00805f9b34fb');
   static final Guid _charUuid = Guid('0000ffe1-0000-1000-8000-00805f9b34fb');
+  static final Guid _legacyCharUuid = Guid('0000ffa1-0000-1000-8000-00805f9b34fb');
 
   /// 过滤弱信号阈值（dBm），低于此值且非小新题库接收端将被忽略
   static const int _minRssi = -82;
@@ -43,6 +47,9 @@ class _BtShareScreenState extends State<BtShareScreen>
   bool _scanning = false;
   bool _advertising = false;
   bool _sending = false;
+  bool _receiving = false;
+  int _receiveBytes = 0;
+  int _receiveTotalBytes = 0;
   String _statusTip = '';
   double _sendProgress = 0;
   List<ScanResult> _results = [];
@@ -111,7 +118,31 @@ class _BtShareScreenState extends State<BtShareScreen>
     super.dispose();
   }
 
+  String _formatBytes(int n) {
+    if (n < 1024) return '$n B';
+    return '${(n / 1024).toStringAsFixed(1)} KB';
+  }
+
   Future<dynamic> _handlePeripheralCall(MethodCall call) async {
+    if (call.method == 'onReceiveProgress') {
+      final args = call.arguments as Map?;
+      final recv = (args?['receivedBytes'] as num?)?.toInt() ?? 0;
+      final total = (args?['totalBytes'] as num?)?.toInt() ?? 0;
+      final sender = args?['sender']?.toString() ?? '附近设备';
+      if (!mounted) return;
+      setState(() {
+        _receiving = true;
+        _receiveBytes = recv;
+        _receiveTotalBytes = total;
+        if (total > 0) {
+          final pct = ((recv / total) * 100).clamp(0, 100).round();
+          _statusTip = '正在接收来自 $sender 的题库（$pct%）';
+        } else {
+          _statusTip = '正在接收来自 $sender 的题库（${_formatBytes(recv)}）';
+        }
+      });
+      return;
+    }
     if (call.method == 'onPayloadReceived') {
       final args = call.arguments as Map?;
       final payload = args?['payload']?.toString() ?? '';
@@ -127,7 +158,12 @@ class _BtShareScreenState extends State<BtShareScreen>
         final msg = banks.length == 1
             ? '已接收来自 $sender 的《${banks.first.title}》（$totalQ 题）'
             : '已接收来自 $sender 的 ${banks.length} 个题库（共 $totalQ 题）';
-        setState(() => _statusTip = msg);
+        setState(() {
+          _receiving = false;
+          _receiveBytes = 0;
+          _receiveTotalBytes = 0;
+          _statusTip = msg;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg)),
         );
@@ -170,7 +206,8 @@ class _BtShareScreenState extends State<BtShareScreen>
   }
 
   bool _isAdvertisingReceiver(ScanResult r) =>
-      r.advertisementData.serviceUuids.contains(_serviceUuid);
+      r.advertisementData.serviceUuids.contains(_serviceUuid) ||
+      r.advertisementData.serviceUuids.contains(_legacyServiceUuid);
 
   bool _hasDeviceName(ScanResult r) =>
       r.device.platformName.trim().isNotEmpty ||
@@ -274,7 +311,11 @@ class _BtShareScreenState extends State<BtShareScreen>
     }
     final targetName = _displayName(r);
     final payload = ShareCodeService.encodeBanks(banks);
-    final payloadBytes = utf8.encode('$payload\n');
+    final payloadBodyBytes = utf8.encode('$payload\n');
+    final headerBytes = utf8.encode('LEN:${payloadBodyBytes.length}\n');
+    final payloadBytes = Uint8List(headerBytes.length + payloadBodyBytes.length)
+      ..setRange(0, headerBytes.length, headerBytes)
+      ..setRange(headerBytes.length, headerBytes.length + payloadBodyBytes.length, payloadBodyBytes);
     final bankSummary = banks.length == 1
         ? '《${banks.first.title}》'
         : '${banks.length} 个题库（共 $_pickedQuestionCount 题）';
@@ -289,42 +330,77 @@ class _BtShareScreenState extends State<BtShareScreen>
     bool sentViaGatt = false;
     try {
       await FlutterBluePlus.stopScan();
-      await dev.connect(timeout: const Duration(seconds: 8));
-      int mtu = 23;
-      try {
-        mtu = await dev.requestMtu(512);
-      } catch (_) {}
-      final chunkSize = (mtu - 3).clamp(20, 240);
+      await dev.connect(timeout: const Duration(seconds: 10));
+      await Future.delayed(const Duration(milliseconds: 250));
 
       if (mounted) {
         setState(() {
-          _sendProgress = 0.25;
-          _statusTip = '正在发现传输服务（MTU $mtu）…';
+          _sendProgress = 0.16;
+          _statusTip = '正在发现接收服务…';
         });
       }
-      final services = await dev.discoverServices();
+      List<BluetoothService> services = [];
       BluetoothCharacteristic? targetChar;
-      for (final svc in services) {
-        if (svc.uuid == _serviceUuid) {
-          for (final c in svc.characteristics) {
-            if (c.uuid == _charUuid &&
-                (c.properties.write || c.properties.writeWithoutResponse)) {
-              targetChar = c;
-              break;
+      for (int attempt = 0; attempt < 3 && targetChar == null; attempt++) {
+        services = await dev.discoverServices();
+        for (final svc in services) {
+          if (svc.uuid == _serviceUuid || svc.uuid == _legacyServiceUuid) {
+            for (final c in svc.characteristics) {
+              if ((c.uuid == _charUuid || c.uuid == _legacyCharUuid) &&
+                  (c.properties.write || c.properties.writeWithoutResponse)) {
+                targetChar = c;
+                break;
+              }
             }
+            targetChar ??= svc.characteristics
+                .where((c) => c.properties.write || c.properties.writeWithoutResponse)
+                .firstOrNull;
           }
+          if (targetChar != null) break;
+        }
+        if (targetChar == null && attempt < 2) {
+          await Future.delayed(const Duration(milliseconds: 400));
         }
       }
+
       if (targetChar != null) {
+        int mtu = 23;
+        try {
+          mtu = await dev.requestMtu(512);
+        } catch (_) {}
+        final chunkSize = (mtu - 3).clamp(20, 240);
+        if (mounted) {
+          setState(() {
+            _sendProgress = 0.25;
+            _statusTip = '正在传输至 $targetName（MTU $mtu）…';
+          });
+        }
         final total = payloadBytes.length;
+        // 优先使用有应答写入（ACK 流控），避免高速连发塞爆小程序接收缓冲导致闪退
+        final useWriteWithResponse = targetChar.properties.write;
+        final withoutResponse = !useWriteWithResponse;
+        int lastUiMs = 0;
         for (int offset = 0; offset < total; offset += chunkSize) {
           final end = (offset + chunkSize > total) ? total : offset + chunkSize;
           final chunk = payloadBytes.sublist(offset, end);
-          await targetChar.write(
-            chunk,
-            withoutResponse: targetChar.properties.writeWithoutResponse,
-          );
-          if (mounted) {
+          try {
+            await targetChar.write(
+              chunk,
+              withoutResponse: withoutResponse,
+            );
+          } catch (_) {
+            await Future.delayed(const Duration(milliseconds: 100));
+            await targetChar.write(
+              chunk,
+              withoutResponse: withoutResponse,
+            );
+          }
+          if (withoutResponse) {
+            await Future.delayed(const Duration(milliseconds: 20));
+          }
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (mounted && (nowMs - lastUiMs >= 150 || end == total)) {
+            lastUiMs = nowMs;
             setState(() {
               _sendProgress = 0.25 + 0.75 * (end / total);
               _statusTip =
@@ -332,6 +408,8 @@ class _BtShareScreenState extends State<BtShareScreen>
             });
           }
         }
+        // 尾部缓冲等待，确保最后一包 \n 被对端完整接收并回复后再断开
+        await Future.delayed(const Duration(milliseconds: 1000));
         sentViaGatt = true;
       }
     } catch (_) {
@@ -394,9 +472,10 @@ class _BtShareScreenState extends State<BtShareScreen>
           SizedBox(
             height: 88,
             width: 88,
-            child: AnimatedBuilder(
-              animation: _pulseCtrl,
-              builder: (_, __) {
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _pulseCtrl,
+                builder: (_, __) {
                 final t = _pulseCtrl.value;
                 final breathe = animating
                     ? (1.0 + 0.06 * math.sin(t * 2 * math.pi))
@@ -427,8 +506,9 @@ class _BtShareScreenState extends State<BtShareScreen>
                       ),
                     ),
                   ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -515,29 +595,85 @@ class _BtShareScreenState extends State<BtShareScreen>
               pills: const [],
               animating: _advertising,
             ),
-            if (_statusTip.isNotEmpty || !_advertising) ...[
+            if (_receiving || _statusTip.isNotEmpty || !_advertising) ...[
               const SizedBox(height: 10),
               GlassCard(
                 palette: p,
                 surfaceMode: s.settings.surfaceMode,
-                borderRadius: BorderRadius.circular(14),
-                child: Row(
+                borderRadius: BorderRadius.circular(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        _statusTip.isNotEmpty
-                            ? _statusTip
-                            : '点击右侧按钮开启蓝牙接收广播',
-                        style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                    if (_receiving) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          minHeight: 8,
+                          value: _receiveTotalBytes > 0
+                              ? (_receiveBytes / _receiveTotalBytes).clamp(0.0, 1.0)
+                              : null,
+                          color: p.bar,
+                          backgroundColor: p.line,
+                        ),
                       ),
-                    ),
-                    if (!_advertising) ...[
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: _startAdvertising,
-                        child: PillBadge(text: '开启广播', color: p.bar),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _receiveTotalBytes > 0
+                                ? '${_formatBytes(_receiveBytes)} / ${_formatBytes(_receiveTotalBytes)}'
+                                : '已接收 ${_formatBytes(_receiveBytes)}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: p.textMuted,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          if (_receiveTotalBytes > 0)
+                            Text(
+                              '${((_receiveBytes / _receiveTotalBytes) * 100).clamp(0, 100).round()}%',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.bar,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                        ],
                       ),
+                      const SizedBox(height: 6),
                     ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _statusTip.isNotEmpty
+                                ? _statusTip
+                                : '点击右侧按钮开启蓝牙接收广播',
+                            style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                          ),
+                        ),
+                        if (!_advertising) ...[
+                          const SizedBox(width: 8),
+                          Semantics(
+                            button: true,
+                            label: '开启蓝牙接收广播',
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: _startAdvertising,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: PillBadge(text: '开启广播', color: p.bar),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -564,7 +700,15 @@ class _BtShareScreenState extends State<BtShareScreen>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_sending) ...[
-                      LinearProgressIndicator(value: _sendProgress, color: p.bar),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          minHeight: 8,
+                          value: _sendProgress,
+                          color: p.bar,
+                          backgroundColor: p.line,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                     ],
                     Text(
@@ -594,20 +738,42 @@ class _BtShareScreenState extends State<BtShareScreen>
                         ),
                       ),
                       const Spacer(),
-                      GestureDetector(
-                        onTap: () =>
-                            setState(() => _showAllDevices = !_showAllDevices),
-                        child: PillBadge(
-                          text: _showAllDevices ? '全部设备' : '仅接收端',
-                          color: p.bar,
+                      Semantics(
+                        button: true,
+                        label: _showAllDevices ? '切换为仅显示接收端' : '切换为显示全部设备',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => setState(
+                                () => _showAllDevices = !_showAllDevices),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: PillBadge(
+                                text: _showAllDevices ? '全部设备' : '仅接收端',
+                                color: p.bar,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: _startScan,
-                        child: PillBadge(
-                          text: _scanning ? '扫描中' : '重扫',
-                          color: p.textSecondary,
+                      Semantics(
+                        button: true,
+                        label: _scanning ? '正在扫描' : '重新扫描附近蓝牙设备',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: _scanning ? null : _startScan,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: PillBadge(
+                                text: _scanning ? '扫描中' : '重扫',
+                                color: p.textSecondary,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],

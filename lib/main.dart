@@ -23,7 +23,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   KeyboardHintService.instance.attach();
   try {
-    await Workmanager().initialize(callbackDispatcher, isInDebugMode: false);
+    await Workmanager().initialize(callbackDispatcher);
   } catch (_) {
     // 非 Android 平台跳过 WorkManager 初始化
   }

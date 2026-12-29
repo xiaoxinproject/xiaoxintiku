@@ -360,7 +360,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                               Text(
                                 '${pEntries.length} 个模型',
                                 style: TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 11.0,
                                   color: p.textMuted,
                                 ),
                               ),
@@ -1145,7 +1145,8 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                                       alignment: Alignment.center,
                                       children: [
                                         // 渐变进度环 + 光晕端点
-                                        AnimatedBuilder(
+                                        RepaintBoundary(
+                                          child: AnimatedBuilder(
                                           animation: _spinCtrl,
                                           builder: (_, __) => CustomPaint(
                                             size: const Size(138, 138),
@@ -1161,7 +1162,8 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                                               spinPhase: isDone ? 0 : _spinCtrl.value,
                                               surfaceMode: surfaceMode,
                                               isDark: p.isDark,
-                                            ),
+                                              ),
+                                        ),
                                           ),
                                         ),
                                         // 中央材质徽章圆盘
@@ -1277,7 +1279,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                                                   Text(
                                                     isDone ? '已完成' : '生成中',
                                                     style: TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 11.0,
                                                       fontWeight: FontWeight.w600,
                                                       color: p.textMuted,
                                                     ),
@@ -1693,7 +1695,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
             const SizedBox(height: 2),
             Text(
               label,
-              style: TextStyle(fontSize: 10.5, color: p.textMuted),
+              style: TextStyle(fontSize: 11.0, color: p.textMuted),
             ),
           ],
         ),

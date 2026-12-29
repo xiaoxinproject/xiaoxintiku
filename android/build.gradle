@@ -10,6 +10,22 @@ subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
 subprojects {
+    def ensureCompileSdk = { Project p ->
+        def androidExt = p.extensions.findByName("android")
+        if (androidExt != null && androidExt.hasProperty("compileSdk")) {
+            if ((androidExt.compileSdk ?: 0) < 36) {
+                androidExt.compileSdk = 36
+            }
+        }
+    }
+    if (project.state.executed) {
+        ensureCompileSdk(project)
+    } else {
+        project.afterEvaluate { ensureCompileSdk(it) }
+    }
+}
+
+subprojects {
     project.evaluationDependsOn(":app")
 }
 

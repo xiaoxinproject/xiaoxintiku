@@ -519,7 +519,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         leading: Icon(Icons.history_edu_outlined, color: p.bar),
                         title: const Text('更新日志',
                             style: TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: const Text('当前版本 v2.5.7'),
+                        subtitle: const Text('当前版本 v$kCurrentAppVersion'),
                         trailing: Icon(Icons.chevron_right_rounded, color: p.bar),
                         onTap: () => Navigator.push(
                           context,

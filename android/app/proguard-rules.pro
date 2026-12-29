@@ -17,3 +17,6 @@
 
 # App native platform channels & OCR engine
 -keep class com.xiaoxintiku.flutter.** { *; }
+
+# Flutter deferred components reference Play Core classes that are not bundled
+-dontwarn com.google.android.play.core.**

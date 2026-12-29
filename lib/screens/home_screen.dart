@@ -555,7 +555,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: _multiAction('蓝牙分享', true, p, () {
                                 Navigator.push(
                                   context,
-                                  MaterialPageRoute(builder: (_) => BtShareScreen(state: s)),
+                                  MaterialPageRoute(
+                                    builder: (_) => BtShareScreen(
+                                      state: s,
+                                      initialBankIds: _selectedIds.toList(),
+                                    ),
+                                  ),
                                 );
                               }),
                             ),
@@ -770,7 +775,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: Text(
           text,
-          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.bar),
+          style: TextStyle(fontSize: 11.0, fontWeight: FontWeight.w600, color: p.bar),
         ),
       );
 
