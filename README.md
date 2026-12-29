@@ -29,8 +29,8 @@
 前往 **[Releases 发布页](https://github.com/xiaoxinproject/xiaoxintiku/releases/latest)** 下载最新 APK：
 
 - **系统要求**：Android 8.0（API 26）及以上，arm64-v8a
-- **版本**：v2.5.8（versionCode 258）
-- **安装**：下载 `xiaoxintiku-v2.5.8-arm64-release.apk` 后直接安装；首次使用请在「设置 → AI 模型设置」中配置自己的模型服务商与 API Key
+- **版本**：v2.5.9（versionCode 259）
+- **安装**：下载 `xiaoxintiku-v2.5.9-arm64-release.apk` 后直接安装；首次使用请在「设置 → AI 模型设置」中配置自己的模型服务商与 API Key
 
 > 当前 Release 安装包使用 Android 调试签名构建，适合直接安装体验；自行二次分发前建议配置正式上传密钥。
 
@@ -119,7 +119,7 @@ flutter build apk --release --target-platform android-arm64
 
 完整更新记录见应用内「更新日志」页面或仓库的 [Releases](https://github.com/xiaoxinproject/xiaoxintiku/releases) 页面。
 
-**v2.5.8 亮点**：悬浮进度窗支持拖动与跨边液滴吸附动画，修复后台切回悬浮窗消失与重复返回键问题，精简 OCR 设置页按钮，并包含深色模式自适应、小字号可读性与 PDF 导出优化等此前版本改进。
+**v2.5.9 亮点**：修复双端蓝牙互传与多选题库同步问题，优化安卓端 GATT 服务端与带图大题库内存性能，统一版本号来源为 v2.5.9，并完成全站小字号、圆角进度条、水波纹触控反馈与图表重绘隔离等 UI 细节优化。
 
 ## 📄 开源协议
 
