@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/lan_transfer_service.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/bank_set_picker.dart';
 import '../widgets/mini_components.dart';
 
