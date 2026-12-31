@@ -32,8 +32,11 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val BLE_CHANNEL = "com.xiaoxintiku.flutter/ble_peripheral"
         private const val OCR_CHANNEL = "com.xiaoxintiku.flutter/ppocr"
+        private const val WIDGET_CHANNEL = "com.xiaoxintiku.flutter/home_widget"
+        private const val WIFI_HOTSPOT_CHANNEL = "com.xiaoxintiku.flutter/wifi_hotspot"
         private val SERVICE_UUID: UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
         private val CHAR_UUID: UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
+        private val HOTSPOT_CHAR_UUID: UUID = UUID.fromString("0000ffe2-0000-1000-8000-00805f9b34fb")
         private const val PROGRESS_INTERVAL_MS = 180L
     }
 
@@ -49,7 +52,9 @@ class MainActivity : FlutterActivity() {
     private var advertiseCallback: AdvertiseCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrExecutor = Executors.newSingleThreadExecutor()
+    private val wifiHotspotHelper by lazy { WifiHotspotHelper(this) }
     private val rxStates = ConcurrentHashMap<String, RxState>()
+    @Volatile private var hotspotTokenBytes: ByteArray = ByteArray(0)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -103,6 +108,73 @@ class MainActivity : FlutterActivity() {
                             PpOcrEngine.release()
                             mainHandler.post { result.success(true) }
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateWidget" -> {
+                        val today = call.argument<Int>("todayCount") ?: 0
+                        val goal = call.argument<Int>("dailyGoal") ?: 30
+                        val wrong = call.argument<Int>("wrongCount") ?: 0
+                        val banks = call.argument<Int>("bankCount") ?: 0
+                        getSharedPreferences(StudyWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putInt(StudyWidgetProvider.KEY_TODAY, today)
+                            .putInt(StudyWidgetProvider.KEY_GOAL, goal)
+                            .putInt(StudyWidgetProvider.KEY_WRONG, wrong)
+                            .putInt(StudyWidgetProvider.KEY_BANKS, banks)
+                            .apply()
+                        StudyWidgetProvider.updateAll(this)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIFI_HOTSPOT_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startHotspot" -> wifiHotspotHelper.startHotspot { map -> result.success(map) }
+                    "stopHotspot" -> {
+                        wifiHotspotHelper.stopHotspot()
+                        result.success(true)
+                    }
+                    "connectToHotspot" -> {
+                        val ssid = call.argument<String>("ssid") ?: ""
+                        val password = call.argument<String>("password") ?: ""
+                        wifiHotspotHelper.connectToHotspot(ssid, password) { map ->
+                            result.success(map)
+                        }
+                    }
+                    "fetchUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        wifiHotspotHelper.fetchUrl(url) { bytes, err ->
+                            if (bytes != null) {
+                                result.success(bytes)
+                            } else {
+                                result.error("HOTSPOT_HTTP_ERROR", err ?: "下载失败", null)
+                            }
+                        }
+                    }
+                    "disconnectHotspot" -> {
+                        wifiHotspotHelper.disconnectHotspot()
+                        result.success(true)
+                    }
+                    "startHotspotBeacon" -> {
+                        val token = call.argument<String>("token") ?: ""
+                        hotspotTokenBytes = token.toByteArray(StandardCharsets.UTF_8)
+                        startBlePeripheralAsync { ok ->
+                            mainHandler.post { result.success(ok) }
+                        }
+                    }
+                    "stopHotspotBeacon" -> {
+                        hotspotTokenBytes = ByteArray(0)
+                        stopBlePeripheral()
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
@@ -179,6 +251,41 @@ class MainActivity : FlutterActivity() {
                 ) {
                     if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                         rxStates.remove(device.address)
+                    }
+                }
+
+                override fun onCharacteristicReadRequest(
+                    device: BluetoothDevice,
+                    requestId: Int,
+                    offset: Int,
+                    characteristic: BluetoothGattCharacteristic
+                ) {
+                    if (characteristic.uuid == HOTSPOT_CHAR_UUID) {
+                        val payload = hotspotTokenBytes
+                        val slice = if (offset >= payload.size) {
+                            ByteArray(0)
+                        } else {
+                            payload.copyOfRange(offset, payload.size)
+                        }
+                        try {
+                            gattServer?.sendResponse(
+                                device,
+                                requestId,
+                                BluetoothGatt.GATT_SUCCESS,
+                                offset,
+                                slice
+                            )
+                        } catch (_: Throwable) {}
+                    } else {
+                        try {
+                            gattServer?.sendResponse(
+                                device,
+                                requestId,
+                                BluetoothGatt.GATT_FAILURE,
+                                offset,
+                                null
+                            )
+                        } catch (_: Throwable) {}
                     }
                 }
 
@@ -301,6 +408,12 @@ class MainActivity : FlutterActivity() {
                     BluetoothGattCharacteristic.PERMISSION_READ
             )
             service.addCharacteristic(characteristic)
+            val hotspotCh = BluetoothGattCharacteristic(
+                HOTSPOT_CHAR_UUID,
+                BluetoothGattCharacteristic.PROPERTY_READ,
+                BluetoothGattCharacteristic.PERMISSION_READ
+            )
+            service.addCharacteristic(hotspotCh)
             val queued = gattServer?.addService(service) ?: false
             if (!queued) {
                 stopBlePeripheral()
@@ -329,6 +442,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        wifiHotspotHelper.release()
         stopBlePeripheral()
         ocrExecutor.shutdownNow()
         PpOcrEngine.release()

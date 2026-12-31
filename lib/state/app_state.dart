@@ -6,6 +6,7 @@ import '../services/fsrs_scheduler.dart';
 import '../services/llm_client.dart';
 import '../services/local_storage.dart';
 import '../services/webdav_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/xxt_archive.dart';
 import '../theme/app_theme.dart';
 
@@ -55,6 +56,16 @@ class AppState extends ChangeNotifier {
   final BgGenTask bgGenTask = BgGenTask();
 
   void notifyBgGenChanged() => notifyListeners();
+
+  void _syncHomeWidget() {
+    HomeWidgetService.sync(
+      todayCount: todayAnswered,
+      dailyGoal: settings.dailyGoal,
+      wrongCount: activeWrongItems.length,
+      bankCount: banks.length,
+    );
+  }
+
   List<QuestionBank> banks = [];
   List<BankSet> bankSets = [];
   Map<String, WrongItem> wrongItems = {};
@@ -170,12 +181,14 @@ class AppState extends ChangeNotifier {
     }
 
     initialized = true;
+    _syncHomeWidget();
     notifyListeners();
   }
 
   Future<void> updateSettings(AppSettings next) async {
     settings = next;
     await storage.saveSettings(settings);
+    _syncHomeWidget();
     notifyListeners();
   }
 
@@ -188,6 +201,7 @@ class AppState extends ChangeNotifier {
     }
     await storage.saveBanks(banks);
     storageBytes = await storage.computeStorageBytes();
+    _syncHomeWidget();
     notifyListeners();
   }
 
@@ -197,6 +211,7 @@ class AppState extends ChangeNotifier {
     await storage.saveBanks(banks);
     await storage.saveWrongItems(wrongItems);
     storageBytes = await storage.computeStorageBytes();
+    _syncHomeWidget();
     notifyListeners();
   }
 
@@ -320,6 +335,7 @@ class AppState extends ChangeNotifier {
     wrongItems.remove('$bankId::$questionId');
     await storage.saveBanks(banks);
     await storage.saveWrongItems(wrongItems);
+    _syncHomeWidget();
     notifyListeners();
   }
 
@@ -378,6 +394,7 @@ class AppState extends ChangeNotifier {
     if (it == null) return;
     wrongItems[key] = it.copyWith(mastered: !it.mastered);
     await storage.saveWrongItems(wrongItems);
+    _syncHomeWidget();
     notifyListeners();
   }
 
@@ -385,12 +402,14 @@ class AppState extends ChangeNotifier {
     wrongItems.clear();
     await storage.saveWrongItems(wrongItems);
     storageBytes = await storage.computeStorageBytes();
+    _syncHomeWidget();
     notifyListeners();
   }
 
   Future<void> addPracticeRecord(PracticeRecord rec) async {
     records.insert(0, rec);
     await storage.saveRecords(records);
+    _syncHomeWidget();
     notifyListeners();
   }
 
@@ -477,6 +496,7 @@ class AppState extends ChangeNotifier {
     }
     await storage.saveBanks(banks);
     storageBytes = await storage.computeStorageBytes();
+    _syncHomeWidget();
     notifyListeners();
     return res;
   }
@@ -495,6 +515,7 @@ class AppState extends ChangeNotifier {
       ),
     );
     await storage.saveSettings(settings);
+    _syncHomeWidget();
     notifyListeners();
   }
 

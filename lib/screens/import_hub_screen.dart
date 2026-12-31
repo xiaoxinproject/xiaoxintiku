@@ -4,6 +4,8 @@ import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';
 import 'bt_share_screen.dart';
 import 'import_screen.dart';
+import 'lan_transfer_screen.dart';
+import 'subscriptions_screen.dart';
 
 /// 合并文件导入与 JSON 导入（仅支持 .xxt 与 .json），保留蓝牙接收题库入口
 class ImportHubScreen extends StatelessWidget {
@@ -60,6 +62,39 @@ class ImportHubScreen extends StatelessWidget {
                             state: state,
                             receiveMode: true,
                           ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _entry(
+                      context,
+                      icon: Icons.wifi_tethering_rounded,
+                      accent: const Color(0xFF10B981),
+                      badge: '高速',
+                      title: 'Wi-Fi 热点快传',
+                      desc: '发送端开热点，接收端自动连接互传',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => LanTransferScreen(
+                            state: state,
+                            receiveMode: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _entry(
+                      context,
+                      icon: Icons.rss_feed_rounded,
+                      accent: const Color(0xFFF59E0B),
+                      badge: '订阅',
+                      title: '题库订阅与更新',
+                      desc: '绑定直链 .xxt / .json 一键增量更新',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SubscriptionsScreen(state: state),
                         ),
                       ),
                     ),

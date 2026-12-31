@@ -468,37 +468,31 @@ class _HomeScreenState extends State<HomeScreen> {
                           animation: animation,
                           builder: (_, c) {
                             final t = Curves.easeOutCubic.transform(animation.value);
-                            final scale = lerpDouble(1.0, 1.028, t)!;
-                            final shadowAlpha = lerpDouble(0.0, p.isDark ? 0.38 : 0.16, t)!;
+                            final scale = lerpDouble(1.0, 1.024, t)!;
+                            final shadowAlpha = lerpDouble(0.0, p.isDark ? 0.36 : 0.14, t)!;
                             return Transform.scale(
                               scale: scale,
                               child: Material(
                                 type: MaterialType.transparency,
                                 color: Colors.transparent,
                                 elevation: 0,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(18),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: shadowAlpha),
-                                          blurRadius: lerpDouble(0.0, 22.0, t)!,
-                                          offset: Offset(0, lerpDouble(0.0, 10.0, t)!),
-                                        ),
-                                      ],
-                                    ),
-                                    child: c,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(18),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: shadowAlpha),
+                                        blurRadius: lerpDouble(0.0, 20.0, t)!,
+                                        offset: Offset(0, lerpDouble(0.0, 8.0, t)!),
+                                      ),
+                                    ],
                                   ),
+                                  child: c,
                                 ),
                               ),
                             );
                           },
-                          child: Padding(
-                            padding: EdgeInsets.zero,
-                            child: _bankRow(filtered[index], index, s, p, fs),
-                          ),
+                          child: child,
                         );
                       },
                       itemCount: filtered.length,
@@ -756,7 +750,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onLongPress: null,
       child: Row(
         children: [
-          BankTile(title: b.title, toneIndex: idx),
+          BankTile(title: b.title, toneIndex: b.id.codeUnits.fold<int>(0, (acc, c) => (acc * 31 + c) & 0x7FFFFFFF)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

@@ -1,0 +1,273 @@
+package com.xiaoxintiku.flutter
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * 原生局域网 Wi-Fi 热点辅助类：
+ * - 发送端（Android 8.0+）：通过 WifiManager.startLocalOnlyHotspot 开启临时本地热点，
+ *   无需流量或路由器，返回自动生成的 SSID、密码与本机网关 IP。
+ * - 接收端（Android 10+）：通过 WifiNetworkSpecifier + ConnectivityManager.requestNetwork
+ *   自动连接发送端热点，并在该绑定 Network 上直接拉取 `/bundle.xxt`。
+ */
+class WifiHotspotHelper(private val context: Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var boundNetwork: Network? = null
+
+    @SuppressLint("MissingPermission")
+    fun startHotspot(onResult: (Map<String, Any?>) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            onResult(mapOf("ok" to false, "error" to "需要 Android 8.0 及以上系统才支持自动开启本地热点"))
+            return
+        }
+        stopHotspot()
+
+        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (wifiManager == null) {
+            onResult(mapOf("ok" to false, "error" to "无法获取 Wi-Fi 服务"))
+            return
+        }
+
+        try {
+            wifiManager.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
+                override fun onStarted(res: WifiManager.LocalOnlyHotspotReservation) {
+                    super.onStarted(res)
+                    reservation = res
+                    var ssid = ""
+                    var password = ""
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val softAp = res.softApConfiguration
+                            ssid = softAp.ssid?.removeSurrounding("\"") ?: ""
+                            password = softAp.passphrase ?: ""
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val cfg = res.wifiConfiguration
+                            @Suppress("DEPRECATION")
+                            ssid = cfg?.SSID?.removeSurrounding("\"") ?: ""
+                            @Suppress("DEPRECATION")
+                            password = cfg?.preSharedKey?.removeSurrounding("\"") ?: ""
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    mainHandler.post {
+                        onResult(
+                            mapOf(
+                                "ok" to true,
+                                "ssid" to ssid,
+                                "password" to password,
+                                "gatewayHint" to "192.168.43.1",
+                            )
+                        )
+                    }
+                }
+
+                override fun onStopped() {
+                    super.onStopped()
+                    reservation = null
+                }
+
+                override fun onFailed(reason: Int) {
+                    super.onFailed(reason)
+                    reservation = null
+                    val msg = when (reason) {
+                        ERROR_TETHERING_DISALLOWED -> "系统限制了热点开启，请检查系统设置或改用同一 Wi-Fi"
+                        ERROR_INCOMPATIBLE_MODE -> "当前 Wi-Fi 模式冲突，请先关闭系统热点后再试"
+                        ERROR_NO_CHANNEL -> "暂无可用 Wi-Fi 信道，请稍后重试"
+                        else -> "开启本地热点失败 (code=$reason)，请确认已授予位置/附近设备权限"
+                    }
+                    mainHandler.post {
+                        onResult(mapOf("ok" to false, "error" to msg))
+                    }
+                }
+            }, mainHandler)
+        } catch (e: SecurityException) {
+            onResult(mapOf("ok" to false, "error" to "缺少开启热点所需权限：${e.message ?: "请授予附近设备或位置权限"}"))
+        } catch (e: Throwable) {
+            onResult(mapOf("ok" to false, "error" to (e.message ?: "开启本地热点异常")))
+        }
+    }
+
+    fun stopHotspot() {
+        try {
+            reservation?.close()
+        } catch (_: Throwable) {
+        } finally {
+            reservation = null
+        }
+    }
+
+    fun connectToHotspot(
+        ssid: String,
+        password: String,
+        timeoutMs: Long = 20000L,
+        onResult: (Map<String, Any?>) -> Unit
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            onResult(mapOf("ok" to false, "error" to "Android 10 以下暂不支持自动切网，请手动连接热点 $ssid"))
+            return
+        }
+        disconnectHotspot()
+
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            onResult(mapOf("ok" to false, "error" to "无法获取网络服务"))
+            return
+        }
+
+        val specifierBuilder = WifiNetworkSpecifier.Builder().setSsid(ssid)
+        if (password.isNotEmpty()) {
+            specifierBuilder.setWpa2Passphrase(password)
+        }
+
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(specifierBuilder.build())
+            .build()
+
+        var finished = false
+        val timeoutRunnable = Runnable {
+            if (!finished) {
+                finished = true
+                disconnectHotspot()
+                onResult(mapOf("ok" to false, "error" to "连接热点超时，请确认发送端热点仍处于开启状态"))
+            }
+        }
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                super.onAvailable(network)
+                boundNetwork = network
+                try {
+                    cm.bindProcessToNetwork(network)
+                } catch (_: Throwable) {
+                }
+                if (!finished) {
+                    finished = true
+                    mainHandler.removeCallbacks(timeoutRunnable)
+                    mainHandler.post {
+                        onResult(mapOf("ok" to true, "ssid" to ssid))
+                    }
+                }
+            }
+
+            override fun onUnavailable() {
+                super.onUnavailable()
+                if (!finished) {
+                    finished = true
+                    mainHandler.removeCallbacks(timeoutRunnable)
+                    disconnectHotspot()
+                    mainHandler.post {
+                        onResult(mapOf("ok" to false, "error" to "无法连接到热点 $ssid，请检查密码或系统弹窗确认"))
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                super.onLost(network)
+                if (boundNetwork == network) {
+                    boundNetwork = null
+                    try {
+                        cm.bindProcessToNetwork(null)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+
+        networkCallback = callback
+        mainHandler.postDelayed(timeoutRunnable, timeoutMs)
+        try {
+            cm.requestNetwork(request, callback)
+        } catch (e: SecurityException) {
+            finished = true
+            mainHandler.removeCallbacks(timeoutRunnable)
+            onResult(mapOf("ok" to false, "error" to "缺少连接热点权限：${e.message ?: "请授予附近设备/位置权限"}"))
+        } catch (e: Throwable) {
+            finished = true
+            mainHandler.removeCallbacks(timeoutRunnable)
+            onResult(mapOf("ok" to false, "error" to (e.message ?: "请求连接热点失败")))
+        }
+    }
+
+    fun fetchUrl(urlStr: String, onResult: (ByteArray?, String?) -> Unit) {
+        val targetNet = boundNetwork
+        ioExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL(urlStr)
+                conn = if (targetNet != null) {
+                    targetNet.openConnection(url) as HttpURLConnection
+                } else {
+                    url.openConnection() as HttpURLConnection
+                }
+                conn.connectTimeout = 8000
+                conn.readTimeout = 25000
+                conn.requestMethod = "GET"
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    mainHandler.post { onResult(null, "HTTP $code") }
+                    return@execute
+                }
+                val out = ByteArrayOutputStream()
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+                val bytes = out.toByteArray()
+                mainHandler.post { onResult(bytes, null) }
+            } catch (e: Throwable) {
+                mainHandler.post { onResult(null, e.message ?: "下载失败") }
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    fun disconnectHotspot() {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        try {
+            cm?.bindProcessToNetwork(null)
+        } catch (_: Throwable) {
+        }
+        val cb = networkCallback
+        networkCallback = null
+        boundNetwork = null
+        if (cb != null && cm != null) {
+            try {
+                cm.unregisterNetworkCallback(cb)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun release() {
+        disconnectHotspot()
+        stopHotspot()
+        ioExecutor.shutdownNow()
+    }
+}
