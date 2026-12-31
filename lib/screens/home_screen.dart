@@ -1,9 +1,11 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/bluetooth_share.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bank_set_picker.dart';
+import '../widgets/edge_fade.dart';
 import '../widgets/mini_components.dart';
 import 'bt_share_screen.dart';
 import 'detail_screen.dart';
@@ -390,16 +392,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 34,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: [
-                        _setChip('', '全部', null, p),
-                        ...s.bankSets.map((bs) {
-                          final cnt = s.banks.where((b) => b.setId == bs.id).length;
-                          return _setChip(bs.id, bs.name, cnt, p);
-                        }),
-                      ],
+                    child: EdgeFadeScrollMask(
+                      axis: Axis.horizontal,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          _setChip('', '全部', null, p),
+                          ...s.bankSets.map((bs) {
+                            final cnt = s.banks.where((b) => b.setId == bs.id).length;
+                            return _setChip(bs.id, bs.name, cnt, p);
+                          }),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -458,6 +463,44 @@ class _HomeScreenState extends State<HomeScreen> {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       buildDefaultDragHandles: false,
+                      proxyDecorator: (child, index, animation) {
+                        return AnimatedBuilder(
+                          animation: animation,
+                          builder: (_, c) {
+                            final t = Curves.easeOutCubic.transform(animation.value);
+                            final scale = lerpDouble(1.0, 1.028, t)!;
+                            final shadowAlpha = lerpDouble(0.0, p.isDark ? 0.38 : 0.16, t)!;
+                            return Transform.scale(
+                              scale: scale,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                color: Colors.transparent,
+                                elevation: 0,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: shadowAlpha),
+                                          blurRadius: lerpDouble(0.0, 22.0, t)!,
+                                          offset: Offset(0, lerpDouble(0.0, 10.0, t)!),
+                                        ),
+                                      ],
+                                    ),
+                                    child: c,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: EdgeInsets.zero,
+                            child: _bankRow(filtered[index], index, s, p, fs),
+                          ),
+                        );
+                      },
                       itemCount: filtered.length,
                       onReorder: (oldIndex, newIndex) async {
                         if (newIndex > oldIndex) newIndex -= 1;
@@ -472,7 +515,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         return ReorderableDelayedDragStartListener(
                           key: ValueKey('bank_${b.id}'),
                           index: idx,
-                          enabled: !_selectMode,
+                          enabled: true,
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: _bankRow(b, idx, s, p, fs),
@@ -562,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Row(
                           children: [
                             Expanded(
-                              child: _multiAction('移入集', false, p, _moveSelectedToSet),
+                              child: _multiAction('移动', false, p, _moveSelectedToSet),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
@@ -809,21 +852,24 @@ class _HomeScreenState extends State<HomeScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
         decoration: BoxDecoration(
           color: primary ? p.bar : p.bg,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(10),
           border: primary ? null : Border.all(color: p.line),
         ),
         alignment: Alignment.center,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: primary ? (p.isDark && p.key == 'obsidian' ? const Color(0xFF0C0D10) : Colors.white) : p.textPrimary,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: primary ? (p.isDark && p.key == 'obsidian' ? const Color(0xFF0C0D10) : Colors.white) : p.textPrimary,
+            ),
           ),
         ),
       ),

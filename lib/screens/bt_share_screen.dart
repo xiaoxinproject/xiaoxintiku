@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../services/share_code.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bank_set_picker.dart';
 import '../widgets/mini_components.dart';
 
 /// 蓝牙传题库 / 接收题库（flutter_blue_plus 扫描 + 弱信号/未知设备过滤 + 限高滚动 + 动态 MTU 分片 + 原生 GATT Server 接收广播）
@@ -155,9 +156,29 @@ class _BtShareScreenState extends State<BtShareScreen>
         }
         if (!mounted) return;
         final totalQ = banks.fold<int>(0, (sum, b) => sum + b.questions.length);
+        String setSuffix = '';
+        final pickedSet = await showBankSetPickerDialog(
+          context: context,
+          state: widget.state,
+          title: '蓝牙接收完成，放到哪个题库集？',
+          subtitle: banks.length == 1
+              ? '《${banks.first.title}》（$totalQ 题）'
+              : '共 ${banks.length} 个题库（$totalQ 题）',
+        );
+        if (pickedSet != null && mounted) {
+          await widget.state.moveBanksToSet(banks.map((b) => b.id), pickedSet);
+          if (pickedSet.isNotEmpty) {
+            final setName = widget.state.bankSets
+                .where((bs) => bs.id == pickedSet)
+                .map((bs) => bs.name)
+                .firstOrNull;
+            if (setName != null) setSuffix = '，已移入「$setName」';
+          }
+        }
+        if (!mounted) return;
         final msg = banks.length == 1
-            ? '已接收来自 $sender 的《${banks.first.title}》（$totalQ 题）'
-            : '已接收来自 $sender 的 ${banks.length} 个题库（共 $totalQ 题）';
+            ? '已接收来自 $sender 的《${banks.first.title}》（$totalQ 题）$setSuffix'
+            : '已接收来自 $sender 的 ${banks.length} 个题库（共 $totalQ 题）$setSuffix';
         setState(() {
           _receiving = false;
           _receiveBytes = 0;

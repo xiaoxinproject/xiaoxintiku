@@ -4,6 +4,7 @@ import '../services/cloze_parser.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/adaptive_layout.dart';
+import '../widgets/edge_fade.dart';
 import '../widgets/mini_components.dart';
 import 'quiz_screen.dart';
 
@@ -88,16 +89,19 @@ class _WrongScreenState extends State<WrongScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _sortChip('due', '按到期', p),
-                      _sortChip('recent', '最近做错', p),
-                      _sortChip('count', '错次最多', p),
-                      _sortChip('freq', '高频错题 (${s.wrongItems.values.where((w) => w.wrongCount >= 2).length})', p),
-                      _sortChip('leech', '顽固题 (${s.leechItems.length})', p),
-                    ],
+                EdgeFadeScrollMask(
+                  axis: Axis.horizontal,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _sortChip('due', '按到期', p),
+                        _sortChip('recent', '最近做错', p),
+                        _sortChip('count', '错次最多', p),
+                        _sortChip('freq', '高频错题 (${s.wrongItems.values.where((w) => w.wrongCount >= 2).length})', p),
+                        _sortChip('leech', '顽固题 (${s.leechItems.length})', p),
+                      ],
+                    ),
                   ),
                 ),
                 if (list.isNotEmpty) ...[

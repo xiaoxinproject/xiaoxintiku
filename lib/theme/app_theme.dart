@@ -185,6 +185,7 @@ ThemeData buildMaterialTheme(AppPalette p, int fontScale) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
       backgroundColor:
           p.isDark ? const Color(0xFF232836) : const Color(0xFF1E293B),
       contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),

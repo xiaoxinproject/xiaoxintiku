@@ -5,6 +5,7 @@ import '../services/pdf_exporter.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/markdown_math_view.dart';
+import '../widgets/edge_fade.dart';
 import '../widgets/mini_components.dart';
 import 'ai_review_screen.dart';
 import 'bt_share_screen.dart';
@@ -99,16 +100,53 @@ class _DetailScreenState extends State<DetailScreen> {
               if (mounted) setState(() {});
             },
           ),
-          PopupMenuButton<String>(
-            onSelected: (val) => _handleMenu(val, bank),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'share_bt', child: Text('蓝牙传输（应用内）')),
-              PopupMenuItem(value: 'share_xxt_file', child: Text('系统分享文件 (.xxt)')),
-              PopupMenuItem(value: 'pdf_blank', child: Text('导出原题 PDF')),
-              PopupMenuItem(value: 'pdf_answer', child: Text('导出含解析 PDF')),
-              PopupMenuItem(value: 'ai_review', child: Text('AI 复核题库质量')),
-              PopupMenuItem(value: 'delete', child: Text('删除此题库')),
-            ],
+          IconButton(
+            tooltip: '更多操作',
+            icon: const Icon(Icons.more_vert_rounded),
+            onPressed: () async {
+              final val = await showAppChoiceSheet<String>(
+                context: context,
+                palette: p,
+                title: bank.title,
+                subtitle: '题库操作',
+                items: const [
+                  AppChoiceItem(
+                    value: 'share_bt',
+                    icon: Icons.bluetooth_rounded,
+                    label: '蓝牙传输（应用内）',
+                  ),
+                  AppChoiceItem(
+                    value: 'share_xxt_file',
+                    icon: Icons.share_outlined,
+                    label: '系统分享文件 (.xxt)',
+                  ),
+                  AppChoiceItem(
+                    value: 'pdf_blank',
+                    icon: Icons.picture_as_pdf_outlined,
+                    label: '导出原题 PDF',
+                  ),
+                  AppChoiceItem(
+                    value: 'pdf_answer',
+                    icon: Icons.description_outlined,
+                    label: '导出含解析 PDF',
+                  ),
+                  AppChoiceItem(
+                    value: 'ai_review',
+                    icon: Icons.auto_awesome_outlined,
+                    label: 'AI 复核题库质量',
+                  ),
+                  AppChoiceItem(
+                    value: 'delete',
+                    icon: Icons.delete_outline_rounded,
+                    label: '删除此题库',
+                    danger: true,
+                  ),
+                ],
+              );
+              if (val != null && mounted) {
+                await _handleMenu(val, bank);
+              }
+            },
           ),
         ],
       ),
@@ -151,7 +189,9 @@ class _DetailScreenState extends State<DetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // 题型 / 章节 / 标签筛选
-                          SingleChildScrollView(
+                          EdgeFadeScrollMask(
+                            axis: Axis.horizontal,
+                            child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
                               children: [
@@ -194,10 +234,13 @@ class _DetailScreenState extends State<DetailScreen> {
                                       p),
                               ],
                             ),
+                          )
                           ),
                           if (bank.chapters.isNotEmpty) ...[
                             const SizedBox(height: 8),
-                            SingleChildScrollView(
+                            EdgeFadeScrollMask(
+                              axis: Axis.horizontal,
+                              child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
@@ -213,11 +256,14 @@ class _DetailScreenState extends State<DetailScreen> {
                                       p)),
                                 ],
                               ),
+                            )
                             ),
                           ],
                           if (bank.tags.isNotEmpty) ...[
                             const SizedBox(height: 8),
-                            SingleChildScrollView(
+                            EdgeFadeScrollMask(
+                              axis: Axis.horizontal,
+                              child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
@@ -233,6 +279,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                       p)),
                                 ],
                               ),
+                            )
                             ),
                           ],
                           const SizedBox(height: 14),
@@ -345,7 +392,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // 选项乱序 & 优先选题
+                    // 优先选题
                     GlassCard(
                       palette: p,
                       surfaceMode: s.settings.surfaceMode,
@@ -354,18 +401,6 @@ class _DetailScreenState extends State<DetailScreen> {
                           horizontal: 14, vertical: 6),
                       child: Column(
                         children: [
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('选项乱序',
-                                style: TextStyle(fontSize: 14)),
-                            value: s.settings.shuffleOptions,
-                            onChanged: (v) async {
-                              await s.updateSettings(
-                                  s.settings.copyWith(shuffleOptions: v));
-                              setState(() {});
-                            },
-                          ),
-                          const Divider(height: 1),
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             title: const Text('选题优先级',

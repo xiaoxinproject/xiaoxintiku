@@ -211,6 +211,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
 
+                // 题库设置
+                GlassCard(
+                  palette: p,
+                  surfaceMode: s.settings.surfaceMode,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('题库设置',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: p.textPrimary)),
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('选项乱序',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                        subtitle: Text('做题时随机打乱单选与多选的选项顺序',
+                            style: TextStyle(fontSize: 12, color: p.textMuted)),
+                        value: s.settings.shuffleOptions,
+                        onChanged: (v) async {
+                          await s.updateSettings(
+                              s.settings.copyWith(shuffleOptions: v));
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
                 // 数据卡片（1:1 复刻小程序 settings.wxml）
                 GlassCard(
                   palette: p,
