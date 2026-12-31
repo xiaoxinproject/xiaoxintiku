@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/share_code.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bank_set_picker.dart';
 import '../widgets/mini_components.dart';
 
 /// 合并文件与 JSON 导入（仅支持 .xxt 与 .json）
@@ -181,8 +182,28 @@ class _ImportScreenState extends State<ImportScreen> {
       }
       final out = await widget.state.importArchiveBytes(bytes);
       if (!mounted) return;
+      String setSuffix = '';
+      if (out.banks.isNotEmpty) {
+        final pickedSet = await showBankSetPickerDialog(
+          context: context,
+          state: widget.state,
+          title: '导入到哪个题库集？',
+          subtitle: '已导入 ${out.banks.length} 个题库，可立即归类或暂不分组',
+        );
+        if (pickedSet != null && mounted) {
+          await widget.state.moveBanksToSet(out.banks.map((b) => b.id), pickedSet);
+          if (pickedSet.isNotEmpty) {
+            final name = widget.state.bankSets
+                .where((bs) => bs.id == pickedSet)
+                .map((bs) => bs.name)
+                .firstOrNull;
+            if (name != null) setSuffix = '，已移入「$name」';
+          }
+        }
+      }
+      if (!mounted) return;
       setState(() => _status =
-          '成功导入 ${out.banks.length} 个题库（格式：${out.sourceFormat}，校验${out.checksumValid ? '通过' : '异常'}）');
+          '成功导入 ${out.banks.length} 个题库（格式：${out.sourceFormat}，校验${out.checksumValid ? '通过' : '异常'}）$setSuffix');
     } catch (e) {
       if (!mounted) return;
       setState(() => _status = '导入失败：$e');
@@ -205,8 +226,27 @@ class _ImportScreenState extends State<ImportScreen> {
     try {
       final bank = ShareCodeService.decodeBank(raw);
       await widget.state.addOrUpdateBank(bank);
-      setState(
-          () => _status = '已成功导入《${bank.title}》，共 ${bank.questions.length} 题');
+      if (!mounted) return;
+      String setSuffix = '';
+      final pickedSet = await showBankSetPickerDialog(
+        context: context,
+        state: widget.state,
+        title: '导入到哪个题库集？',
+        subtitle: '《${bank.title}》（${bank.questions.length} 题）',
+      );
+      if (pickedSet != null && mounted) {
+        await widget.state.moveBanksToSet([bank.id], pickedSet);
+        if (pickedSet.isNotEmpty) {
+          final name = widget.state.bankSets
+              .where((bs) => bs.id == pickedSet)
+              .map((bs) => bs.name)
+              .firstOrNull;
+          if (name != null) setSuffix = '，已移入「$name」';
+        }
+      }
+      if (!mounted) return;
+      setState(() => _status =
+          '已成功导入《${bank.title}》，共 ${bank.questions.length} 题$setSuffix');
     } catch (e) {
       setState(() => _status = '解析失败：$e');
     } finally {

@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../models/models.dart';
-import '../services/share_code.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';

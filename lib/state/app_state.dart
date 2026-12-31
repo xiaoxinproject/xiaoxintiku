@@ -200,15 +200,61 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addBankSet(String name) async {
+  Future<String?> addBankSetReturningId(String name) async {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) return null;
+    final id = 'set_${DateTime.now().millisecondsSinceEpoch}';
     bankSets.add(BankSet(
-      id: 'set_${DateTime.now().millisecondsSinceEpoch}',
+      id: id,
       name: trimmed,
       createdAt: DateTime.now().millisecondsSinceEpoch,
     ));
     await storage.saveBankSets(bankSets);
+    notifyListeners();
+    return id;
+  }
+
+  Future<void> addBankSet(String name) async {
+    await addBankSetReturningId(name);
+  }
+
+  Future<void> moveBanksToSet(Iterable<String> bankIds, String setId) async {
+    final idSet = bankIds.toSet();
+    if (idSet.isEmpty) return;
+    bool changed = false;
+    for (int i = 0; i < banks.length; i++) {
+      if (idSet.contains(banks[i].id) && banks[i].setId != setId) {
+        banks[i] = banks[i].copyWith(setId: setId);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    await storage.saveBanks(banks);
+    notifyListeners();
+  }
+
+  /// 按当前可见列表的新顺序重排 banks（保留被筛选隐藏的题库在原相对位置）
+  Future<void> reorderFilteredBanks(List<String> orderedVisibleIds) async {
+    if (orderedVisibleIds.length < 2) return;
+    final visibleSet = orderedVisibleIds.toSet();
+    final byId = {for (final b in banks) b.id: b};
+    final reorderedQueue = orderedVisibleIds
+        .map((id) => byId[id])
+        .whereType<QuestionBank>()
+        .toList();
+    int cursor = 0;
+    final nextBanks = <QuestionBank>[];
+    for (final b in banks) {
+      if (visibleSet.contains(b.id)) {
+        if (cursor < reorderedQueue.length) {
+          nextBanks.add(reorderedQueue[cursor++]);
+        }
+      } else {
+        nextBanks.add(b);
+      }
+    }
+    banks = nextBanks;
+    await storage.saveBanks(banks);
     notifyListeners();
   }
 

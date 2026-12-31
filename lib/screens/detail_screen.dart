@@ -552,20 +552,33 @@ class _DetailScreenState extends State<DetailScreen> {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: p.textPrimary,
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            color: p.textPrimary,
+                          ),
                         ),
                       ),
-                      const Spacer(),
-                      Text(
-                        '当前匹配 ${currentPool.length} 题',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: p.textMuted,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            '当前匹配 ${currentPool.length} 题',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: p.textMuted,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -642,21 +655,29 @@ class _DetailScreenState extends State<DetailScreen> {
                   Row(
                     children: [
                       Expanded(
+                        flex: 2,
                         child: GestureDetector(
                           onTap: () => Navigator.pop(ctx),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 13, horizontal: 12),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: pillTint,
                               borderRadius: BorderRadius.circular(999),
                             ),
-                            child: Text(
-                              '取消',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: p.textPrimary,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '取消',
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                ),
                               ),
                             ),
                           ),
@@ -664,12 +685,14 @@ class _DetailScreenState extends State<DetailScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
+                        flex: 3,
                         child: GestureDetector(
                           onTap: currentPool.isEmpty
                               ? null
                               : () => Navigator.pop(ctx, currentPool),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 13, horizontal: 14),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: currentPool.isEmpty
@@ -677,12 +700,19 @@ class _DetailScreenState extends State<DetailScreen> {
                                   : p.bar,
                               borderRadius: BorderRadius.circular(999),
                             ),
-                            child: Text(
-                              '开始练习（${currentPool.length}题）',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: onBarColor(p),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '开始练习（${currentPool.length} 题）',
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: onBarColor(p),
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
                               ),
                             ),
                           ),

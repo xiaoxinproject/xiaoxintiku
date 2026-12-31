@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 const String kGithubRepoUrl = 'https://github.com/xiaoxinproject/xiaoxintiku';
 const String kGithubApiLatestUrl =
     'https://api.github.com/repos/xiaoxinproject/xiaoxintiku/releases/latest';
-const String kCurrentAppVersion = '2.5.9';
+const String kCurrentAppVersion = '2.6.0';
 
 class UpdateMirror {
   final String key;

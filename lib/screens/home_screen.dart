@@ -3,6 +3,7 @@ import '../models/models.dart';
 import '../services/bluetooth_share.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bank_set_picker.dart';
 import '../widgets/mini_components.dart';
 import 'bt_share_screen.dart';
 import 'detail_screen.dart';
@@ -453,14 +454,31 @@ class _HomeScreenState extends State<HomeScreen> {
                 else
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      children: List.generate(
-                        filtered.length,
-                        (idx) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _bankRow(filtered[idx], idx, s, p, fs),
-                        ),
-                      ),
+                    child: ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      itemCount: filtered.length,
+                      onReorder: (oldIndex, newIndex) async {
+                        if (newIndex > oldIndex) newIndex -= 1;
+                        if (oldIndex == newIndex) return;
+                        final ids = filtered.map((b) => b.id).toList();
+                        final moved = ids.removeAt(oldIndex);
+                        ids.insert(newIndex, moved);
+                        await s.reorderFilteredBanks(ids);
+                      },
+                      itemBuilder: (_, idx) {
+                        final b = filtered[idx];
+                        return ReorderableDelayedDragStartListener(
+                          key: ValueKey('bank_${b.id}'),
+                          index: idx,
+                          enabled: !_selectMode,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _bankRow(b, idx, s, p, fs),
+                          ),
+                        );
+                      },
                     ),
                   ),
 
@@ -544,15 +562,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         Row(
                           children: [
                             Expanded(
+                              child: _multiAction('移入集', false, p, _moveSelectedToSet),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
                               child: _multiAction('合并', false, p, _mergeSelected),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: _multiAction('分享', false, p, _shareSelected),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Expanded(
-                              child: _multiAction('蓝牙分享', true, p, () {
+                              child: _multiAction('蓝牙', true, p, () {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
@@ -564,7 +586,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 );
                               }),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: _multiAction('删除', false, p, _deleteSelected),
                             ),
@@ -688,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen> {
           MaterialPageRoute(builder: (_) => DetailScreen(state: s, bankId: b.id)),
         );
       },
-      onLongPress: () => _showBankActionSheet(b),
+      onLongPress: null,
       child: Row(
         children: [
           BankTile(title: b.title, toneIndex: idx),
@@ -752,15 +774,19 @@ class _HomeScreenState extends State<HomeScreen> {
               size: 22,
             )
           else
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: Color.alphaBlend(p.bar.withValues(alpha: 0.08), p.card),
-                shape: BoxShape.circle,
+            GestureDetector(
+              onTap: () => _showBankActionSheet(b),
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(p.bar.withValues(alpha: 0.08), p.card),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(Icons.more_horiz_rounded, size: 18, color: p.bar),
               ),
-              alignment: Alignment.center,
-              child: Icon(Icons.chevron_right_rounded, size: 18, color: p.bar),
             ),
         ],
       ),
@@ -854,30 +880,15 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (action == 'share') {
       await BluetoothShareService.shareBankAsXxt(b);
     } else if (action == 'move') {
-      final picked = await showAppChoiceSheet<String>(
+      final picked = await showBankSetPickerDialog(
         context: context,
-        palette: p,
+        state: s,
         title: '选择目标题库集',
-        
-        items: [
-          AppChoiceItem(
-            value: '',
-            icon: Icons.folder_off_outlined,
-            label: '移出分组',
-            selected: b.setId.isEmpty,
-          ),
-          ...s.bankSets.map(
-            (bs) => AppChoiceItem(
-              value: bs.id,
-              icon: Icons.folder_outlined,
-              label: bs.name,
-              selected: b.setId == bs.id,
-            ),
-          ),
-        ],
+        subtitle: '《${b.title}》',
+        currentSetId: b.setId,
       );
       if (picked != null) {
-        await s.addOrUpdateBank(b.copyWith(setId: picked));
+        await s.moveBanksToSet([b.id], picked);
       }
     } else if (action == 'delete') {
       final ok = await showAppModal(
@@ -891,6 +902,36 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if (ok == true) await s.deleteBank(b.id);
     }
+  }
+
+  Future<void> _moveSelectedToSet() async {
+    if (_selectedIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先勾选至少一个题库')),
+      );
+      return;
+    }
+    final s = widget.state;
+    final count = _selectedIds.length;
+    final picked = await showBankSetPickerDialog(
+      context: context,
+      state: s,
+      title: '批量移入题库集',
+      subtitle: '已选 $count 个题库',
+    );
+    if (picked == null || !mounted) return;
+    await s.moveBanksToSet(_selectedIds, picked);
+    final setName = picked.isEmpty
+        ? '全部题库（已移出分组）'
+        : (s.bankSets.where((bs) => bs.id == picked).map((bs) => bs.name).firstOrNull ?? '目标题库集');
+    if (!mounted) return;
+    setState(() {
+      _selectMode = false;
+      _selectedIds.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已将 $count 个题库移入「$setName」')),
+    );
   }
 
   Future<void> _editGoalDialog() async {

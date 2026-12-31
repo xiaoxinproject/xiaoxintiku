@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import 'package:intl/intl.dart';
 import '../services/fsrs_scheduler.dart';
 import '../theme/app_theme.dart';
 
