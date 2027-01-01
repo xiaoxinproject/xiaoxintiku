@@ -69,6 +69,7 @@ class _ErrorDiagnosisScreenState extends State<ErrorDiagnosisScreen> {
         builder: (_) => QuizScreen(
           state: state,
           bank: tempBank,
+          questions: questions,
           mode: StudyMode.drill,
         ),
       ),

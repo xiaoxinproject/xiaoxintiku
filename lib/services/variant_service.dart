@@ -25,7 +25,7 @@ class VariantService {
           'explanation': source.explanation,
           'chapter': source.chapter,
         });
-        final resp = await LlmClient.chat(
+        final resp = await LlmClientService.chat(
           provider: provider,
           systemPrompt: systemPrompt,
           userPrompt: userPrompt,
