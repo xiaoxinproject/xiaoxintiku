@@ -197,7 +197,7 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
     if (bank == null) return;
     final picked = _issues.where((e) => e.selected && e.hasPatch).toList();
     if (picked.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先勾选包含可应用修改项的问题')),
       );
       return;
@@ -230,7 +230,7 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
         applied++;
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(content: Text('已应用 $applied 项修改')),
       );
       setState(() {

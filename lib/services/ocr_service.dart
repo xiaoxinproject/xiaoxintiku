@@ -186,7 +186,7 @@ class OcrService {
           try {
             final req = http.Request('GET', Uri.parse(u))..followRedirects = true;
             req.headers['User-Agent'] =
-                'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 XiaoxintikuApp/3.0.1';
+                'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 XiaoxintikuApp/3.0.3';
             final resp =
                 await client.send(req).timeout(const Duration(seconds: 30));
             if (resp.statusCode >= 200 && resp.statusCode < 300) {

@@ -51,7 +51,7 @@ class _ErrorDiagnosisScreenState extends State<ErrorDiagnosisScreen> {
       }
     }
     if (questions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('当前没有可特训的未掌握错题')),
       );
       return;
@@ -90,7 +90,9 @@ class _ErrorDiagnosisScreenState extends State<ErrorDiagnosisScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('错题根因图谱')),
-      body: _loading
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: _loading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               top: false,
@@ -270,6 +272,7 @@ class _ErrorDiagnosisScreenState extends State<ErrorDiagnosisScreen> {
               ],
             ),
             ),
+      ),
     );
   }
 }

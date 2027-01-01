@@ -56,7 +56,7 @@ class _LanPkScreenState extends State<LanPkScreen> {
   Future<void> _startHostRoom() async {
     final bank = _activeBank;
     if (bank == null || bank.questions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先准备至少一个非空题库')),
       );
       return;
@@ -117,7 +117,7 @@ class _LanPkScreenState extends State<LanPkScreen> {
   void _joinGuestRoom() {
     final raw = _urlCtrl.text.trim().replaceAll(RegExp(r'/+$'), '');
     if (raw.isEmpty || !raw.startsWith('http')) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请输入主机显示的 http:// 地址')),
       );
       return;
@@ -173,7 +173,9 @@ class _LanPkScreenState extends State<LanPkScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('局域网实时 PK')),
-      body: SafeArea(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: SafeArea(
         top: false,
         child: ListView(
         padding: const EdgeInsets.only(bottom: 48),
@@ -248,6 +250,7 @@ class _LanPkScreenState extends State<LanPkScreen> {
         ],
       ),
       ),
+      ),
     );
   }
 
@@ -274,7 +277,7 @@ class _LanPkScreenState extends State<LanPkScreen> {
                       tooltip: '复制房间地址',
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: _roomUrl!));
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                           const SnackBar(content: Text('已复制房间地址')),
                         );
                       },

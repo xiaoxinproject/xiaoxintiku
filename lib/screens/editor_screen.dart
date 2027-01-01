@@ -44,7 +44,9 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: Column(
         children: [
           PageHead(
             palette: p,
@@ -95,6 +97,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -322,7 +325,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       onTap: () {
                         final stem = stemCtrl.text.trim();
                         if (stem.isEmpty) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
+                          ScaffoldMessenger.of(ctx)..clearSnackBars()..showSnackBar(
                             const SnackBar(content: Text('请先填写题干')),
                           );
                           return;

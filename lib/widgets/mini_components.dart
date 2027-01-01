@@ -1210,3 +1210,30 @@ class EdgeFadeOverlay extends StatelessWidget {
     );
   }
 }
+
+
+/// 将原始异常文本清洗为简洁、可读的用户提示（去除 Exception / PlatformException 外壳）
+String formatUserError(Object e, {int maxLen = 80}) {
+  var msg = e.toString().trim();
+  if (msg.startsWith('Exception: ')) {
+    msg = msg.substring('Exception: '.length).trim();
+  }
+  final peMatch = RegExp(r'^PlatformException\([^,]*,\s*([^,]+),').firstMatch(msg);
+  if (peMatch != null) {
+    msg = (peMatch.group(1) ?? msg).trim();
+  }
+  msg = msg.replaceAll(RegExp(r'\s+'), ' ');
+  if (msg.length > maxLen) {
+    msg = '${msg.substring(0, maxLen)}…';
+  }
+  return msg.isEmpty ? '操作失败，请稍后重试' : msg;
+}
+
+/// 统一弹出 SnackBar：先清除旧提示队列，避免连续操作时排队刷屏
+void showQuickSnackBar(BuildContext context, String message) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}

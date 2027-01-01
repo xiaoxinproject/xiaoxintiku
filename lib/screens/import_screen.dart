@@ -36,7 +36,9 @@ class _ImportScreenState extends State<ImportScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('文件 / JSON 导入')),
-      body: Center(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(
@@ -144,6 +146,7 @@ class _ImportScreenState extends State<ImportScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

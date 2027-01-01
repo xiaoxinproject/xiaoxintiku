@@ -1,7 +1,7 @@
 name: xiaoxintiku_flutter
 description: 小新题库 Flutter 安卓版 — 1:1 复刻微信小程序 2.1.1beta 19 个页面与 WXSS 视觉，并精选整合 Word/PDF 文档导入、WebDAV(.xxt v2)、Gemini/DeepSeek/SSE 流式思考、增强 Markdown/公式与 PDF 导出。
 publish_to: "none"
-version: 3.0.1+3001
+version: 3.0.3+3003
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

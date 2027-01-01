@@ -1263,8 +1263,7 @@ class _QuizScreenState extends State<QuizScreen> {
                                                     .clamp(0, _queue.length),
                                                 vars);
                                           });
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                                             SnackBar(
                                               content: Text(
                                                   '已生成 ${vars.length} 道同考点变式题并插入后续队列'),
@@ -1852,7 +1851,7 @@ class _QuizScreenState extends State<QuizScreen> {
         _requeueCounts[q.id] = cnt + 1;
         _queue.insert((_index + 4).clamp(0, _queue.length), q);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
             const SnackBar(content: Text('答错了，已安排在 3 题后重现强化')),
           );
         }

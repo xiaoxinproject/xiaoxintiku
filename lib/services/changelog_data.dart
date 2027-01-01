@@ -15,6 +15,26 @@ class ChangelogEntry {
 /// 更新日志（2.2.0 之后全部更新已整合至 2.3.0）
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '3.0.3',
+    date: '2027-01-01',
+    headline: '补齐全局边缘渐隐、返回手势退出多选与 SnackBar 队列/错误清洗',
+    changes: [
+      '首页多选模式接入 PopScope 拦截系统返回手势，侧滑返回优先退出多选而非直接退回桌面',
+      '在 mini_components.dart 新增 formatUserError() 与 showQuickSnackBar()；全项目 SnackBar 统一先 clearSnackBars() 再弹出，并清洗原始异常外壳',
+      '补齐 ai_source_hub、subscriptions、lan_pk、editor、maker、error_diagnosis、oral_practice、import、paper_sync 9 个页面的顶部/底部平滑边缘渐隐',
+    ],
+  ),
+  ChangelogEntry(
+    version: '3.0.2',
+    date: '2027-01-01',
+    headline: '首页多选改为长按不动触发，移除常驻「多选」按钮',
+    changes: [
+      '移除首页「我的题库」栏右侧常驻的「多选」按钮，仅在多选态显示「取消」',
+      '长按任意题库卡片保持不动（420ms）自动进入多选模式、轻震反馈并在右侧默认勾选该题库；之后点击其他题库即可继续多选',
+      '按住并拖动（位移 > 10px）仍保持原有的拖拽排序体验，互不冲突',
+    ],
+  ),
+  ChangelogEntry(
     version: '3.0.1',
     date: '2027-01-01',
     headline: '修复热点连接后下载超时（HOTSPOT_HTTP_ERROR）',

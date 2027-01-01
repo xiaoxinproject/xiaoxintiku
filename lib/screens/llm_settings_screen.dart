@@ -102,7 +102,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kDefaultPromptPrefKey, _promptCtrl.text);
     if (showToast && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('默认提示词已保存')),
       );
     }
@@ -199,7 +199,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
     final base = LlmClientService.normalizeBaseUrl(_urlCtrl.text);
     final key = _keyCtrl.text.trim();
     if (base.isEmpty || key.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先填写 Base URL 和 API Key')),
       );
       return;
@@ -242,7 +242,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
         if (fetched.isNotEmpty && mounted) {
           await _showModelPickerSheet(fetched);
         } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
             const SnackBar(content: Text('接口未返回模型列表，请手动添加')),
           );
         }
@@ -251,8 +251,8 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('拉取失败：$e')),
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
+          SnackBar(content: Text('拉取失败：${formatUserError(e)}')),
         );
       }
     } finally {
@@ -440,7 +440,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
       _selectedModels.add(manual);
     }
     if (url.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请填写 Base URL')),
       );
       return;
@@ -486,7 +486,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
         _showForm = false;
         _editingId = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(
             content: Text('已保存「${saved.name}」（共 ${saved.allModels.length} 个模型）')),
       );
@@ -719,7 +719,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
                                 _promptCtrl.text = kDefaultAiSystemPrompt);
                             await _savePrompt();
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                                 const SnackBar(content: Text('已恢复默认提示词')),
                               );
                             }
@@ -1238,14 +1238,13 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
     try {
       final msg = await LlmClientService.testConnection(prov);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           SnackBar(content: Text('${prov.name} 测试成功：$msg')),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('测试失败：$e')));
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(SnackBar(content: Text('测试失败：${formatUserError(e)}')));
       }
     } finally {
       if (mounted) setState(() => _testing = false);
@@ -1262,8 +1261,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(SnackBar(content: Text('${formatUserError(e)}')));
       }
     } finally {
       if (mounted) setState(() => _testing = false);

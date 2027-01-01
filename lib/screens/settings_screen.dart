@@ -266,7 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onTap: () async {
                           final ok = await HomeWidgetService.showMicroReviewNotification();
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                             SnackBar(
                               content: Text(
                                 ok ? '已发送到通知栏' : '请先允许通知权限或确保有单选题',
@@ -613,7 +613,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           await Clipboard.setData(
                               const ClipboardData(text: kGithubRepoUrl));
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                               const SnackBar(
                                 content: Text('已复制并准备打开 GitHub 项目主页'),
                               ),
@@ -986,12 +986,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await widget.state.uploadWebDavBackup();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           const SnackBar(content: Text('WebDAV 云备份已上传（.xxt v2）')),
         );
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(SnackBar(content: Text('${formatUserError(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1002,12 +1002,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final res = await widget.state.restoreWebDavBackup();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           SnackBar(content: Text('已恢复 ${res.banks.length} 个题库（${res.sourceFormat}）')),
         );
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(SnackBar(content: Text('${formatUserError(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1020,12 +1020,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final bytes = await File(res.files.single.path!).readAsBytes();
       final out = await widget.state.importArchiveBytes(bytes);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           SnackBar(content: Text('成功导入 ${out.banks.length} 个题库（${out.sourceFormat}）')),
         );
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导入失败：$e')));
+      if (mounted) ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(SnackBar(content: Text('导入失败：${formatUserError(e)}')));
     }
   }
 
@@ -1195,7 +1195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ClipboardData(text: res.downloadUrl));
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                              ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                                 SnackBar(
                                   content: Text(
                                       '已复制${res.mirrorLabel}下载地址'),
@@ -1256,8 +1256,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
+          SnackBar(content: Text('${formatUserError(e)}')),
         );
       }
     } finally {

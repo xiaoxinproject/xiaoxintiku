@@ -61,7 +61,9 @@ class _MakerScreenState extends State<MakerScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('手工与批量录题')),
-      body: ListView(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 36),
         children: [
           PageHead(
@@ -161,6 +163,7 @@ class _MakerScreenState extends State<MakerScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -292,7 +295,7 @@ class _MakerScreenState extends State<MakerScreen> {
   void _addManualQuestion() {
     final stem = _stemCtrl.text.trim();
     if (stem.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先填写题干')),
       );
       return;
@@ -348,7 +351,7 @@ class _MakerScreenState extends State<MakerScreen> {
       questions: List<Question>.from(qs),
     ));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(content: Text('已入库 ${qs.length} 道题')),
       );
       Navigator.pop(context);

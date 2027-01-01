@@ -77,7 +77,9 @@ class _OralPracticeScreenState extends State<OralPracticeScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: Text('口述背诵 · ${_idx + 1}/${_questions.length}')),
-      body: SafeArea(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: SafeArea(
         top: false,
         child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
@@ -257,6 +259,7 @@ class _OralPracticeScreenState extends State<OralPracticeScreen> {
           ),
           ),
         ],
+      ),
       ),
       ),
     );

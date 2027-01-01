@@ -311,7 +311,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
   Future<void> _startSend() async {
     final chosen = state.banks.where((b) => _selectedIds.contains(b.id)).toList();
     if (chosen.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先选择至少一个题库')),
       );
       return;
@@ -366,7 +366,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
   Future<void> _copyText(String value, String label) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
       SnackBar(content: Text('已复制$label')),
     );
   }
@@ -407,7 +407,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
   Future<void> _receiveAndImport({bool skipAutoHotspot = false}) async {
     final parsed = HotspotShareInfo.tryParse(_codeCtrl.text);
     if (parsed == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请粘贴有效的 XXTWIFI: 口令或 http:// 地址')),
       );
       return;
@@ -470,7 +470,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
         }
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(content: Text('已导入 ${res.banks.length} 个题库')),
       );
     } catch (e) {
@@ -481,7 +481,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
         _statusMsg = '接收失败：$errText';
         _showDirectFallback = parsed.ssid.isNotEmpty && !skipAutoHotspot;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(content: Text(_statusMsg)),
       );
     } finally {

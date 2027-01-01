@@ -185,7 +185,7 @@ class _BtShareScreenState extends State<BtShareScreen>
           _receiveTotalBytes = 0;
           _statusTip = msg;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           SnackBar(content: Text(msg)),
         );
       } catch (e) {
@@ -325,7 +325,7 @@ class _BtShareScreenState extends State<BtShareScreen>
   Future<void> _sendToDevice(ScanResult r) async {
     final banks = _pickedBanks;
     if (banks.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先勾选至少一个题库')),
       );
       return;
@@ -445,7 +445,7 @@ class _BtShareScreenState extends State<BtShareScreen>
     if (!mounted) return;
     if (sentViaGatt) {
       setState(() => _statusTip = '已通过 BLE 发送 $bankSummary 至 $targetName');
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(content: Text('已发送 $bankSummary 至 $targetName')),
       );
     } else {

@@ -96,8 +96,8 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
         });
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('读取 ${f.name} 失败：$e')),
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
+            SnackBar(content: Text('读取 ${f.name} 失败：${formatUserError(e)}')),
           );
         }
       }
@@ -106,7 +106,7 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
 
   Future<void> _proceedToGenerate() async {
     if (_photos.isEmpty && _docs.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先拍摄/选择照片，或导入至少一个文档')),
       );
       return;
@@ -137,13 +137,13 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
           noteBuf.writeln(ocrText);
         }
         if (OcrService.instance.lastUsedMlKitFallback && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
             const SnackBar(content: Text('PP-OCRv6 推理尚未集成，已自动使用内置 ML Kit 完成识别')),
           );
         }
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
             const SnackBar(content: Text('本地 OCR 暂不可用，已携带图片进入下一步')),
           );
         }
@@ -204,7 +204,9 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
           ),
         ],
       ),
-      body: ListView(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
           PageHead(
@@ -542,6 +544,7 @@ class _AiSourceHubScreenState extends State<AiSourceHubScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

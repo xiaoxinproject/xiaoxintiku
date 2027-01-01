@@ -48,7 +48,7 @@ class _PaperSyncScreenState extends State<PaperSyncScreen> {
 
   Future<void> _syncWrongToBook() async {
     if (_selectedNumbers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先选择或输入纸质卷做错的题号')),
       );
       return;
@@ -68,7 +68,7 @@ class _PaperSyncScreenState extends State<PaperSyncScreen> {
     }
     if (!mounted) return;
     setState(() => _saving = false);
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
       SnackBar(content: Text('已将 $synced 道纸质卷错题同步进错题本并更新 FSRS 调度')),
     );
   }
@@ -82,7 +82,9 @@ class _PaperSyncScreenState extends State<PaperSyncScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('纸质卷反向联动')),
-      body: SafeArea(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: SafeArea(
         top: false,
         child: ListView(
         padding: const EdgeInsets.only(bottom: 48),
@@ -130,7 +132,7 @@ class _PaperSyncScreenState extends State<PaperSyncScreen> {
                           onPressed: () async {
                             await Clipboard.setData(ClipboardData(text: mapCode));
                             if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                               const SnackBar(content: Text('已复制试卷题号映射码')),
                             );
                           },
@@ -228,6 +230,7 @@ class _PaperSyncScreenState extends State<PaperSyncScreen> {
           ),
           ),
         ],
+      ),
       ),
       ),
     );

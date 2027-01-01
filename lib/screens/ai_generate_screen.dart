@@ -380,7 +380,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                                 setState(() {
                                   if (sel) {
                                     if (_selectedModelKeys.length == 1) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                                         const SnackBar(content: Text('至少保留一个模型')),
                                       );
                                       return;
@@ -550,7 +550,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
                       setState(() {
                         if (active) {
                           if (_selectedTypes.length == 1) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                               const SnackBar(content: Text('至少保留一种题型')),
                             );
                             return;
@@ -1759,7 +1759,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
   Future<void> _pickImages() async {
     final remain = 9 - _images.length;
     if (remain <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('最多添加 9 张图片')),
       );
       return;
@@ -1819,8 +1819,8 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
         });
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('解析 ${f.name} 失败：$e')),
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
+            SnackBar(content: Text('解析 ${f.name} 失败：${formatUserError(e)}')),
           );
         }
       }
@@ -1880,7 +1880,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
 
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先输入题库名称')),
       );
       return;
@@ -1901,7 +1901,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
     }
     final combined = parts.join('\n\n').trim();
     if (combined.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请至少提供图片、文件或资料正文')),
       );
       return;

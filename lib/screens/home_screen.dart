@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/bluetooth_share.dart';
 import '../state/app_state.dart';
@@ -29,6 +31,25 @@ class _HomeScreenState extends State<HomeScreen> {
   String _activeSetId = '';
   bool _selectMode = false;
   final Set<String> _selectedIds = {};
+  Timer? _holdTimer;
+  Offset? _holdOrigin;
+  String? _holdBankId;
+  bool _holdMoved = false;
+  bool _justEnteredSelect = false;
+
+  void _cancelHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _holdOrigin = null;
+    _holdBankId = null;
+    _holdMoved = false;
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
 
   int _totalQuestions(AppState s) {
     int sum = 0;
@@ -83,7 +104,17 @@ class _HomeScreenState extends State<HomeScreen> {
       return true;
     }).toList();
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_selectMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectMode) {
+          setState(() {
+            _selectMode = false;
+            _selectedIds.clear();
+          });
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
@@ -352,31 +383,32 @@ class _HomeScreenState extends State<HomeScreen> {
                               fontWeight: FontWeight.w700,
                               color: p.textPrimary)),
                       const Spacer(),
-                      if (s.banks.isNotEmpty || _selectMode)
+                      if (_selectMode) ...[
                         GestureDetector(
                           onTap: () {
                             setState(() {
-                              _selectMode = !_selectMode;
+                              _selectMode = false;
                               _selectedIds.clear();
                             });
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: _selectMode ? p.bar.withValues(alpha: 0.12) : Colors.transparent,
+                              color: p.bar.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              _selectMode ? '取消多选' : '多选',
+                              '取消',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
-                                color: _selectMode ? p.bar : p.textMuted,
+                                color: p.bar,
                               ),
                             ),
                           ),
                         ),
-                      const SizedBox(width: 8),
+                        const SizedBox(width: 8),
+                      ],
                       GestureDetector(
                         onTap: _createSetDialog,
                         child: Text('＋ 题库集',
@@ -512,6 +544,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       },
                       itemCount: filtered.length,
+                      onReorderStart: (_) => _cancelHold(),
                       onReorder: (oldIndex, newIndex) async {
                         if (newIndex > oldIndex) newIndex -= 1;
                         if (oldIndex == newIndex) return;
@@ -525,7 +558,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         return ReorderableDelayedDragStartListener(
                           key: ValueKey('bank_${b.id}'),
                           index: idx,
-                          enabled: true,
+                          enabled: !_selectMode,
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: _bankRow(b, idx, s, p, fs),
@@ -643,7 +676,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             Expanded(
                               child: _multiAction('快传', false, p, () {
                                 if (_selectedIds.isEmpty) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                                     const SnackBar(content: Text('请先勾选至少一个题库')),
                                   );
                                   return;
@@ -673,6 +706,45 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
         ],
       ),
+    ),
+    );
+
+    if (isDraggingProxy) return card;
+    return Listener(
+      onPointerDown: (e) {
+        if (_selectMode) return;
+        _cancelHold();
+        _holdOrigin = e.position;
+        _holdBankId = b.id;
+        _holdMoved = false;
+        _holdTimer = Timer(const Duration(milliseconds: 420), () {
+          if (!mounted || _selectMode || _holdMoved || _holdBankId != b.id) return;
+          HapticFeedback.mediumImpact();
+          _justEnteredSelect = true;
+          setState(() {
+            _selectMode = true;
+            _selectedIds.add(b.id);
+          });
+        });
+      },
+      onPointerMove: (e) {
+        final origin = _holdOrigin;
+        if (origin != null && (e.position - origin).distance > 10.0) {
+          _holdMoved = true;
+          _holdTimer?.cancel();
+          _holdTimer = null;
+        }
+      },
+      onPointerUp: (_) {
+        _cancelHold();
+        if (_justEnteredSelect) {
+          Future.delayed(const Duration(milliseconds: 120), () {
+            _justEnteredSelect = false;
+          });
+        }
+      },
+      onPointerCancel: (_) => _cancelHold(),
+      child: card,
     );
   }
 
@@ -762,13 +834,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final setName = s.bankSets.where((x) => x.id == b.setId).map((x) => x.name).firstOrNull;
     final recCount = s.records.where((r) => r.bankId == b.id).length;
 
-    return GlassCard(
+    final card = GlassCard(
       palette: p,
       surfaceMode: s.settings.surfaceMode,
       enableBlur: !isDraggingProxy,
       borderRadius: BorderRadius.circular(16),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       onTap: () {
+        if (_justEnteredSelect) {
+          _justEnteredSelect = false;
+          return;
+        }
         if (_selectMode) {
           setState(() {
             if (checked) {
@@ -1012,7 +1088,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _moveSelectedToSet() async {
     if (_selectedIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请先勾选至少一个题库')),
       );
       return;
@@ -1035,7 +1111,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _selectMode = false;
       _selectedIds.clear();
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
       SnackBar(content: Text('已将 $count 个题库移入「$setName」')),
     );
   }
@@ -1106,7 +1182,7 @@ class _HomeScreenState extends State<HomeScreen> {
           .map((b) => b.id)
           .toList();
       if (ids.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           const SnackBar(content: Text('该题库集下暂无可快传的题库')),
         );
         return;
@@ -1173,14 +1249,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _selectMode = false;
       _selectedIds.clear();
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
       SnackBar(content: Text('已删除 $count 个题库')),
     );
   }
 
   Future<void> _mergeSelected() async {
     if (_selectedIds.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         const SnackBar(content: Text('请至少选择 2 个题库进行合并去重')),
       );
       return;

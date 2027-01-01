@@ -65,7 +65,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
       await _refreshStatus();
       await _selectEngine(OcrEngineType.ppOcrV6);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           const SnackBar(content: Text('PP-OCRv6 模型下载完成并已切换启用')),
         );
       }
@@ -93,7 +93,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
           .map((f) => File(f.path!))
           .toList();
       if (files.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           const SnackBar(content: Text('未能读取所选文件路径')),
         );
         return;
@@ -104,13 +104,13 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
       if (_ppDownloaded) {
         await _selectEngine(OcrEngineType.ppOcrV6);
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(content: Text('已导入 $count 个模型文件至应用私有目录，删除原文件不影响使用')),
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('本地导入失败：$e')),
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
+          SnackBar(content: Text('本地导入失败：${formatUserError(e)}')),
         );
       }
     }
@@ -218,7 +218,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
                             text: OcrService.modelScopeCollectionUrl,
                           ));
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
                               const SnackBar(content: Text('已复制魔搭社区 PP-OCRv6 模型地址')),
                             );
                           }

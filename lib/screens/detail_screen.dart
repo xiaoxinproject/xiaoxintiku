@@ -855,8 +855,8 @@ class _DetailScreenState extends State<DetailScreen> {
         await BluetoothShareService.shareBankAsXxt(bank);
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('分享文件失败：$e')),
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
+            SnackBar(content: Text('分享文件失败：${formatUserError(e)}')),
           );
         }
       }

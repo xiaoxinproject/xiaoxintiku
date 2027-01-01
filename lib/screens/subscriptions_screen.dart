@@ -153,7 +153,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               onPressed: () {
                 final normalized = SubscriptionService.normalizeUrl(urlCtrl.text);
                 if (normalized == null) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
+                  ScaffoldMessenger.of(ctx)..clearSnackBars()..showSnackBar(
                     const SnackBar(content: Text('请输入有效的 http/https 直链')),
                   );
                   return;
@@ -215,7 +215,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         _replaceItem(updated);
         await _persist();
         if (!silent && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
             SnackBar(content: Text('「${sub.name}」已是最新版本')),
           );
         }
@@ -239,7 +239,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       _replaceItem(updated);
       await _persist();
       if (!silent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           SnackBar(
             content: Text(
               '「${sub.name}」已增量更新：${fetched.bankCount} 个题库，共 ${fetched.questionCount} 题',
@@ -255,7 +255,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       _replaceItem(updated);
       await _persist();
       if (!silent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
           SnackBar(content: Text('检查失败：${updated.lastError}')),
         );
       }
@@ -290,7 +290,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     if (mounted) {
       setState(() => _checkingAll = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)..clearSnackBars()..showSnackBar(
         SnackBar(
           content: Text('全部检查完成：更新 $updatedCount 个，失败 $failCount 个'),
         ),
@@ -327,7 +327,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         icon: const Icon(Icons.add_link_rounded),
         label: const Text('添加订阅'),
       ),
-      body: SafeArea(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: SafeArea(
         top: false,
         child: ListView(
         padding: const EdgeInsets.only(bottom: 108),
@@ -475,6 +477,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             ),
           ),
         ],
+      ),
       ),
       ),
     );
