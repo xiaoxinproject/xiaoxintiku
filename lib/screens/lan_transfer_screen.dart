@@ -87,7 +87,10 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
         _shareInfo = info;
         _downloads = 0;
         if (_autoHotspot && !_service.hotspotActive) {
-          _statusMsg = '热点未能自动开启，已切换为当前局域网 Wi-Fi 直传模式';
+          final reason = _service.lastHotspotError.trim();
+          _statusMsg = reason.isNotEmpty
+              ? '热点未能自动开启（$reason），已切换为当前局域网 Wi-Fi 直传模式'
+              : '热点未能自动开启，已切换为当前局域网 Wi-Fi 直传模式';
         } else if (_service.hotspotActive && _service.beaconActive) {
           _statusMsg = '热点与蓝牙握手均已开启，接收端点击「蓝牙自动发现并接收」即可连接';
         } else if (_service.hotspotActive) {

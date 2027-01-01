@@ -15,6 +15,36 @@ class ChangelogEntry {
 /// 更新日志（2.2.0 之后全部更新已整合至 2.3.0）
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '2.7.4',
+    date: '2027-01-01',
+    headline: '修复空答案误判为正确、选择题背题标绿缺失与题目图片闪烁跳动问题',
+    changes: [
+      '修复做题模式下未作答直接点击提交时被误判为正确的问题（选择题与填空/简答均要求非空作答与非空标准答案）',
+      '增强 Question.fromJson 兼容解析字母格式答案（如 B / AB）与选项文本匹配，修复背题模式参考答案显示暂无且未标绿的问题',
+      '背题/解析态下正确选项的字母圆标同步变为绿色，错选圆标变为红色',
+      '缓存题目 base64 图片解码实例并固定单图展示高度与居中对齐，启用 gaplessPlayback 消除刷新闪烁与高度跳动',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.7.3',
+    date: '2027-01-01',
+    headline: '修复本地热点权限缺失与回退到蜂窝网络 IP 的问题',
+    changes: [
+      '开启热点与蓝牙握手前自动申请附近设备、位置与蓝牙运行时权限',
+      '过滤蜂窝网络接口（rmnet/ccmni 等），避免生成无法访问的 10.x 蜂窝地址',
+      '热点启动失败时直接展示具体原因，便于定位权限或系统热点冲突问题',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.7.2',
+    date: '2027-01-01',
+    headline: '彻底修复首页长按拖动题库卡片时的矩形白边与落位偏移问题',
+    changes: [
+      '为 GlassCard 新增 enableBlur 控制，拖动代理卡片在 Overlay 中使用同色系无模糊圆角表面，避免 BackdropFilter 溢出产生白色矩形框',
+      '将底部间距移出阴影与 Material 裁切层，圆角阴影与卡片严格贴合，落位缩放居中更自然',
+    ],
+  ),
+  ChangelogEntry(
     version: '2.7.1',
     date: '2026-12-31',
     headline: 'Wi-Fi 快传新增蓝牙自动握手，免手动复制热点口令',

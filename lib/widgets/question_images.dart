@@ -38,15 +38,24 @@ Future<List<String>> pickQuestionImagesAsDataUris() async {
 }
 
 /// 将任意图片引用（data URI / 网络 URL / 本地路径）解析为 Flutter ImageProvider
+final Map<String, MemoryImage> _dataUriImageCache = {};
+
 ImageProvider? resolveQuestionImageProvider(String src) {
   final trimmed = src.trim();
   if (trimmed.isEmpty) return null;
   if (trimmed.startsWith('data:image/')) {
+    final cached = _dataUriImageCache[trimmed];
+    if (cached != null) return cached;
     final comma = trimmed.indexOf(',');
     if (comma > 0 && comma + 1 < trimmed.length) {
       try {
         final bytes = base64Decode(trimmed.substring(comma + 1));
-        return MemoryImage(bytes);
+        final img = MemoryImage(bytes);
+        if (_dataUriImageCache.length >= 40) {
+          _dataUriImageCache.remove(_dataUriImageCache.keys.first);
+        }
+        _dataUriImageCache[trimmed] = img;
+        return img;
       } catch (_) {
         return null;
       }
@@ -143,17 +152,19 @@ class QuestionImageGallery extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          width: width.isFinite ? width : null,
-          constraints: BoxConstraints(maxHeight: height, minHeight: 72),
+          width: width.isFinite ? width : double.infinity,
+          height: height,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: palette.line.withValues(alpha: 0.25),
+            color: palette.line.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: palette.line.withValues(alpha: 0.6)),
+            border: Border.all(color: palette.line.withValues(alpha: 0.5)),
           ),
           child: provider != null
               ? Image(
                   image: provider,
                   fit: BoxFit.contain,
+                  gaplessPlayback: true,
                   errorBuilder: (_, __, ___) => _broken(palette),
                 )
               : _broken(palette),

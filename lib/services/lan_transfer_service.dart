@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
 import '../models/models.dart';
 import 'xxt_archive.dart';
 
@@ -120,6 +121,31 @@ class LanTransferService {
   String activeSsid = '';
   String activePassword = '';
   bool hotspotActive = false;
+  String lastHotspotError = '';
+
+  /// 申请发送端开启热点与蓝牙握手所需的运行时权限
+  static Future<void> requestSenderPermissions() async {
+    try {
+      await [
+        Permission.nearbyWifiDevices,
+        Permission.locationWhenInUse,
+        Permission.bluetoothAdvertise,
+        Permission.bluetoothConnect,
+      ].request();
+    } catch (_) {}
+  }
+
+  /// 申请接收端扫描蓝牙与连接热点所需的运行时权限
+  static Future<void> requestReceiverPermissions() async {
+    try {
+      await [
+        Permission.bluetoothScan,
+        Permission.bluetoothConnect,
+        Permission.nearbyWifiDevices,
+        Permission.locationWhenInUse,
+      ].request();
+    } catch (_) {}
+  }
 
   static const String bleServiceUuid = '0000ffe0-0000-1000-8000-00805f9b34fb';
   static const String hotspotCharUuid = '0000ffe2-0000-1000-8000-00805f9b34fb';
@@ -149,6 +175,7 @@ class LanTransferService {
     Duration timeout = const Duration(seconds: 12),
     void Function(String status)? onStatus,
   }) async {
+    await requestReceiverPermissions();
     onStatus?.call('正在通过蓝牙搜索发送端…');
     final completer = Completer<BluetoothDevice?>();
     StreamSubscription<List<ScanResult>>? sub;
@@ -266,6 +293,7 @@ class LanTransferService {
     required String password,
   }) async {
     try {
+      await requestReceiverPermissions();
       final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'connectToHotspot',
         {'ssid': ssid, 'password': password},
@@ -306,15 +334,17 @@ class LanTransferService {
       );
       String? hotspotIp;
       String? lanIp;
+      const ignoredPrefixes = ['rmnet', 'ccmni', 'pdp', 'wwan', 'cell', 'tun', 'ppp', 'dummy'];
       for (final iface in interfaces) {
         final name = iface.name.toLowerCase();
+        if (ignoredPrefixes.any(name.startsWith)) continue;
         for (final addr in iface.addresses) {
           final ip = addr.address;
           if (ip.startsWith('192.168.43.') || ip.startsWith('192.168.49.')) {
             hotspotIp = ip;
           } else if (name.contains('ap') || name.contains('swlan') || name.contains('wlan')) {
             lanIp ??= ip;
-          } else if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+          } else if (ip.startsWith('192.168.') || ip.startsWith('172.')) {
             lanIp ??= ip;
           }
         }
@@ -343,13 +373,16 @@ class LanTransferService {
     downloadCount = 0;
 
     if (autoHotspot) {
+      await requestSenderPermissions();
       final hs = await startNativeHotspot();
       if (hs.ok) {
         hotspotActive = true;
+        lastHotspotError = '';
         activeSsid = hs.ssid;
         activePassword = hs.password;
       } else {
         hotspotActive = false;
+        lastHotspotError = hs.error;
         activeSsid = '';
         activePassword = '';
       }

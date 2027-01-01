@@ -328,6 +328,48 @@ class Question {
       }
     }
 
+    // 兼容字母格式答案（如 answer: "B" / "AB" / ["A","C"] / correctAnswers: ["B"] 或选项原文匹配）
+    if (parsedIdx.isEmpty && rawOpts.isNotEmpty) {
+      final candidateStrings = <String>[
+        ...rawAns.map((e) => e.toString().trim()),
+        if (json['answer'] != null) json['answer'].toString().trim(),
+        if (json['correctAnswer'] != null) json['correctAnswer'].toString().trim(),
+      ].where((s) => s.isNotEmpty).toList();
+      final optStrings = rawOpts.map((e) => e.toString().trim()).toList();
+      final resolved = <int>{};
+      for (final raw in candidateStrings) {
+        final upper = raw.toUpperCase();
+        // 纯选项字母（支持 "B" / "A,C" / "AB" / "A、B"）
+        final lettersOnly = upper.replaceAll(RegExp(r'[,，、;；\s]+'), '');
+        if (lettersOnly.isNotEmpty &&
+            RegExp(r'^[A-Z]+$').hasMatch(lettersOnly) &&
+            lettersOnly.length <= optStrings.length) {
+          var allValid = true;
+          final temp = <int>[];
+          for (var i = 0; i < lettersOnly.length; i++) {
+            final idx = lettersOnly.codeUnitAt(i) - 65;
+            if (idx >= 0 && idx < optStrings.length) {
+              temp.add(idx);
+            } else {
+              allValid = false;
+            }
+          }
+          if (allValid && temp.isNotEmpty) {
+            resolved.addAll(temp);
+            continue;
+          }
+        }
+        // 精确匹配选项文本
+        final matchIdx = optStrings.indexWhere((o) => o == raw || o.toLowerCase() == raw.toLowerCase());
+        if (matchIdx >= 0) {
+          resolved.add(matchIdx);
+        }
+      }
+      if (resolved.isNotEmpty) {
+        parsedIdx = resolved.toList()..sort();
+      }
+    }
+
     return Question(
       id: (json['id'] as String?) ??
           'q_${DateTime.now().microsecondsSinceEpoch}_${json['stem'].hashCode}',
@@ -904,7 +946,7 @@ class XxtManifest {
 
   const XxtManifest({
     this.formatVersion = 2,
-    this.appVersion = '2.7.1',
+    this.appVersion = '2.7.4',
     this.dbVersion = 2,
     required this.exportedAt,
     required this.dataSha256,

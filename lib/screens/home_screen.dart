@@ -464,35 +464,49 @@ class _HomeScreenState extends State<HomeScreen> {
                       physics: const NeverScrollableScrollPhysics(),
                       buildDefaultDragHandles: false,
                       proxyDecorator: (child, index, animation) {
+                        final item = (index >= 0 && index < filtered.length)
+                            ? filtered[index]
+                            : null;
+                        final proxyCard = item != null
+                            ? _bankRow(item, index, s, p, fs, isDraggingProxy: true)
+                            : child;
                         return AnimatedBuilder(
                           animation: animation,
                           builder: (_, c) {
                             final t = Curves.easeOutCubic.transform(animation.value);
-                            final scale = lerpDouble(1.0, 1.024, t)!;
-                            final shadowAlpha = lerpDouble(0.0, p.isDark ? 0.36 : 0.14, t)!;
-                            return Transform.scale(
-                              scale: scale,
-                              child: Material(
-                                type: MaterialType.transparency,
-                                color: Colors.transparent,
-                                elevation: 0,
+                            final scale = lerpDouble(1.0, 1.022, t)!;
+                            final shadowAlpha = lerpDouble(0.0, p.isDark ? 0.34 : 0.14, t)!;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Transform.scale(
+                                scale: scale,
+                                alignment: Alignment.center,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(18),
+                                    borderRadius: BorderRadius.circular(16),
                                     boxShadow: [
                                       BoxShadow(
                                         color: Colors.black.withValues(alpha: shadowAlpha),
-                                        blurRadius: lerpDouble(0.0, 20.0, t)!,
-                                        offset: Offset(0, lerpDouble(0.0, 8.0, t)!),
+                                        blurRadius: lerpDouble(0.0, 22.0, t)!,
+                                        offset: Offset(0, lerpDouble(0.0, 9.0, t)!),
                                       ),
                                     ],
                                   ),
-                                  child: c,
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    surfaceTintColor: Colors.transparent,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: c,
+                                  ),
                                 ),
                               ),
                             );
                           },
-                          child: child,
+                          child: proxyCard,
                         );
                       },
                       itemCount: filtered.length,
@@ -721,7 +735,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _bankRow(QuestionBank b, int idx, AppState s, AppPalette p, double fs) {
+  Widget _bankRow(QuestionBank b, int idx, AppState s, AppPalette p, double fs, {bool isDraggingProxy = false}) {
     final checked = _selectedIds.contains(b.id);
     final setName = s.bankSets.where((x) => x.id == b.setId).map((x) => x.name).firstOrNull;
     final recCount = s.records.where((r) => r.bankId == b.id).length;
@@ -729,6 +743,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return GlassCard(
       palette: p,
       surfaceMode: s.settings.surfaceMode,
+      enableBlur: !isDraggingProxy,
       borderRadius: BorderRadius.circular(16),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       onTap: () {

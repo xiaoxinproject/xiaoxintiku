@@ -1338,16 +1338,23 @@ class _QuizScreenState extends State<QuizScreen> {
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: selected
-                                  ? p.bar
-                                  : p.line.withValues(alpha: 0.4),
+                              color: (showExp && isAnswer)
+                                  ? p.success
+                                  : (showExp && selected && !isAnswer)
+                                      ? p.danger
+                                      : selected
+                                          ? p.bar
+                                          : p.line.withValues(alpha: 0.4),
                             ),
                             child: Text(
                               String.fromCharCode(65 + dispIdx),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: selected ? onBarColor(p) : p.textPrimary,
+                                color: (showExp && isAnswer) ||
+                                        (showExp && selected && !isAnswer)
+                                    ? Colors.white
+                                    : (selected ? onBarColor(p) : p.textPrimary),
                               ),
                             ),
                           ),
@@ -1735,12 +1742,17 @@ class _QuizScreenState extends State<QuizScreen> {
     bool correct = false;
     if (q.options.isNotEmpty) {
       final ans = q.answerIndices.toSet();
-      correct = ans.length == _selectedOrigIndices.length &&
+      correct = ans.isNotEmpty &&
+          _selectedOrigIndices.isNotEmpty &&
+          ans.length == _selectedOrigIndices.length &&
           ans.containsAll(_selectedOrigIndices);
     } else {
       final userText = _inputCtrl.text.trim().toLowerCase();
-      correct =
-          q.correctAnswers.any((a) => userText.contains(a.trim().toLowerCase()));
+      correct = userText.isNotEmpty &&
+          q.correctAnswers.any((a) {
+            final target = a.trim().toLowerCase();
+            return target.isNotEmpty && userText.contains(target);
+          });
     }
 
     _answeredTotal++;

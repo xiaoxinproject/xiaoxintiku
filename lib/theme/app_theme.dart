@@ -206,6 +206,7 @@ class GlassCard extends StatelessWidget {
   final VoidCallback? onLongPress;
   final Color? tintColor;
   final Color? borderColor;
+  final bool enableBlur;
 
   const GlassCard({
     super.key,
@@ -219,6 +220,7 @@ class GlassCard extends StatelessWidget {
     this.onLongPress,
     this.tintColor,
     this.borderColor,
+    this.enableBlur = true,
   });
 
   @override
@@ -234,7 +236,37 @@ class GlassCard extends StatelessWidget {
     Color? solidColor;
     List<BoxShadow> shadows;
 
-    if (isLiquid) {
+    if (isLiquid && !enableBlur) {
+      solidColor = palette.isDark
+          ? Color.alphaBlend(palette.bar.withValues(alpha: 0.14), baseColor).withValues(alpha: 0.96)
+          : Color.alphaBlend(palette.bar.withValues(alpha: 0.08), Colors.white).withValues(alpha: 0.96);
+      borderWidth = 1.45;
+      resolvedBorderColor = palette.isDark
+          ? Colors.white.withValues(alpha: 0.30)
+          : Colors.white.withValues(alpha: 0.96);
+      shadows = [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: palette.isDark ? 0.36 : 0.12),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        ),
+      ];
+    } else if (isFrosted && !enableBlur) {
+      solidColor = palette.isDark
+          ? baseColor.withValues(alpha: 0.95)
+          : Colors.white.withValues(alpha: 0.95);
+      borderWidth = 1.15;
+      resolvedBorderColor = palette.isDark
+          ? Colors.white.withValues(alpha: 0.22)
+          : Colors.white.withValues(alpha: 0.92);
+      shadows = [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: palette.isDark ? 0.32 : 0.10),
+          blurRadius: 16,
+          offset: const Offset(0, 6),
+        ),
+      ];
+    } else if (isLiquid) {
       blurSigma = 34;
       borderWidth = 1.45;
       resolvedBorderColor = palette.isDark
@@ -319,7 +351,7 @@ class GlassCard extends StatelessWidget {
       child: child,
     );
 
-    if (blurSigma > 0) {
+    if (blurSigma > 0 && enableBlur) {
       box = ClipRRect(
         borderRadius: borderRadius,
         child: BackdropFilter(
