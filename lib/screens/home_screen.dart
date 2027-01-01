@@ -8,6 +8,8 @@ import '../widgets/bank_set_picker.dart';
 import '../widgets/edge_fade.dart';
 import '../widgets/mini_components.dart';
 import 'bt_share_screen.dart';
+import 'lan_pk_screen.dart';
+import 'lan_transfer_screen.dart';
 import 'detail_screen.dart';
 import 'format_screen.dart';
 import 'import_hub_screen.dart';
@@ -639,6 +641,26 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             const SizedBox(width: 6),
                             Expanded(
+                              child: _multiAction('快传', false, p, () {
+                                if (_selectedIds.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('请先勾选至少一个题库')),
+                                  );
+                                  return;
+                                }
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => LanTransferScreen(
+                                      state: s,
+                                      preselectedBankIds: _selectedIds.toList(),
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
                               child: _multiAction('删除', false, p, _deleteSelected),
                             ),
                           ],
@@ -898,7 +920,16 @@ class _HomeScreenState extends State<HomeScreen> {
           value: 'bt',
           icon: Icons.bluetooth_rounded,
           label: '蓝牙传输',
-          
+        ),
+        const AppChoiceItem(
+          value: 'lan_transfer',
+          icon: Icons.wifi_tethering_rounded,
+          label: 'Wi-Fi 热点快传（局域网）',
+        ),
+        const AppChoiceItem(
+          value: 'lan_pk',
+          icon: Icons.sports_esports_outlined,
+          label: '局域网实时 PK',
         ),
         const AppChoiceItem(
           value: 'share',
@@ -929,6 +960,26 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (_) => BtShareScreen(
             state: s,
             initialBankIds: [b.id],
+          ),
+        ),
+      );
+    } else if (action == 'lan_transfer') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LanTransferScreen(
+            state: s,
+            preselectedBankIds: [b.id],
+          ),
+        ),
+      );
+    } else if (action == 'lan_pk') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LanPkScreen(
+            state: s,
+            bank: b,
           ),
         ),
       );
@@ -1029,6 +1080,12 @@ class _HomeScreenState extends State<HomeScreen> {
       subtitle: '题库集管理',
       items: const [
         AppChoiceItem(
+          value: 'lan_transfer',
+          icon: Icons.wifi_tethering_rounded,
+          label: 'Wi-Fi 热点快传（局域网）',
+          subtitle: '一键快传该分组下全部题库',
+        ),
+        AppChoiceItem(
           value: 'rename',
           icon: Icons.edit_outlined,
           label: '重命名题库集',
@@ -1043,7 +1100,27 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
     if (!mounted || action == null) return;
-    if (action == 'rename') {
+    if (action == 'lan_transfer') {
+      final ids = s.banks
+          .where((b) => b.setId == setId)
+          .map((b) => b.id)
+          .toList();
+      if (ids.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('该题库集下暂无可快传的题库')),
+        );
+        return;
+      }
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LanTransferScreen(
+            state: s,
+            preselectedBankIds: ids,
+          ),
+        ),
+      );
+    } else if (action == 'rename') {
       final next = await showAppInputDialog(
         context: context,
         palette: p,

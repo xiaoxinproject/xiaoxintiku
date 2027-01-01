@@ -9,6 +9,10 @@ import '../widgets/edge_fade.dart';
 import '../widgets/mini_components.dart';
 import 'ai_review_screen.dart';
 import 'bt_share_screen.dart';
+import 'lan_pk_screen.dart';
+import 'lan_transfer_screen.dart';
+import 'oral_practice_screen.dart';
+import 'paper_sync_screen.dart';
 import 'editor_screen.dart';
 import 'quiz_screen.dart';
 
@@ -116,6 +120,11 @@ class _DetailScreenState extends State<DetailScreen> {
                     label: '蓝牙传输（应用内）',
                   ),
                   AppChoiceItem(
+                    value: 'lan_transfer',
+                    icon: Icons.wifi_tethering_rounded,
+                    label: 'Wi-Fi 热点快传（局域网）',
+                  ),
+                  AppChoiceItem(
                     value: 'share_xxt_file',
                     icon: Icons.share_outlined,
                     label: '系统分享文件 (.xxt)',
@@ -129,6 +138,21 @@ class _DetailScreenState extends State<DetailScreen> {
                     value: 'pdf_answer',
                     icon: Icons.description_outlined,
                     label: '导出含解析 PDF',
+                  ),
+                  AppChoiceItem(
+                    value: 'oral_practice',
+                    icon: Icons.mic_none_rounded,
+                    label: '口述背诵踩点批改',
+                  ),
+                  AppChoiceItem(
+                    value: 'paper_sync',
+                    icon: Icons.qr_code_2_rounded,
+                    label: '纸质卷反向联动',
+                  ),
+                  AppChoiceItem(
+                    value: 'lan_pk',
+                    icon: Icons.sports_esports_outlined,
+                    label: '局域网实时 PK',
                   ),
                   AppChoiceItem(
                     value: 'ai_review',
@@ -813,6 +837,16 @@ class _DetailScreenState extends State<DetailScreen> {
           ),
         ),
       );
+    } else if (val == 'lan_transfer') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LanTransferScreen(
+            state: widget.state,
+            preselectedBankIds: [bank.id],
+          ),
+        ),
+      );
     } else if (val == 'share_xxt_file') {
       try {
         await BluetoothShareService.shareBankAsXxt(bank);
@@ -833,6 +867,27 @@ class _DetailScreenState extends State<DetailScreen> {
           bank,
           includeAnswers: val == 'pdf_answer',
           onProgress: report,
+        ),
+      );
+    } else if (val == 'oral_practice') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OralPracticeScreen(state: widget.state, bank: bank),
+        ),
+      );
+    } else if (val == 'paper_sync') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PaperSyncScreen(state: widget.state, bank: bank),
+        ),
+      );
+    } else if (val == 'lan_pk') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LanPkScreen(state: widget.state, bank: bank),
         ),
       );
     } else if (val == 'ai_review') {

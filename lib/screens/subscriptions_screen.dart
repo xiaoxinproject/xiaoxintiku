@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:intl/intl.dart';
 import '../state/app_state.dart';
-import '../theme/app_theme.dart';
 import '../services/subscription_service.dart';
 import '../widgets/bank_set_picker.dart';
 import '../widgets/mini_components.dart';
@@ -323,11 +323,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _addOrEdit(),
         backgroundColor: p.bar,
-        foregroundColor: Colors.white,
+        foregroundColor: onBarColor(p),
         icon: const Icon(Icons.add_link_rounded),
         label: const Text('添加订阅'),
       ),
-      body: ListView(
+      body: SafeArea(
+        top: false,
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 108),
         children: [
           PageHead(
@@ -414,15 +416,21 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                         ),
                                       ),
                                       const SizedBox(height: 8),
-                                      Text(
-                                        sub.lastError.isNotEmpty
-                                            ? '上次失败：${sub.lastError}'
-                                            : '检查：${_formatTime(sub.lastCheckedAt)} · 题量：${sub.lastQuestionCount}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: sub.lastError.isNotEmpty
-                                              ? const Color(0xFFDC2626)
-                                              : p.textMuted,
+                                      Semantics(
+                                        label: sub.lastError.isNotEmpty
+                                            ? '上次检查失败：${sub.lastError}'
+                                            : '上次检查 ${_formatTime(sub.lastCheckedAt)}，题量 ${sub.lastQuestionCount} 题',
+                                        child: Text(
+                                          sub.lastError.isNotEmpty
+                                              ? '上次失败：${sub.lastError}'
+                                              : '检查：${_formatTime(sub.lastCheckedAt)} · 题量：${sub.lastQuestionCount}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontFeatures: const [FontFeature.tabularFigures()],
+                                            color: sub.lastError.isNotEmpty
+                                                ? p.danger
+                                                : p.textMuted,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(height: 10),
@@ -452,8 +460,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                           IconButton(
                                             tooltip: '删除',
                                             onPressed: () => _deleteItem(sub),
-                                            icon: const Icon(Icons.delete_outline_rounded,
-                                                size: 19, color: Color(0xFFDC2626)),
+                                            icon: Icon(Icons.delete_outline_rounded,
+                                                size: 19, color: p.danger),
                                           ),
                                         ],
                                       ),
@@ -467,6 +475,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

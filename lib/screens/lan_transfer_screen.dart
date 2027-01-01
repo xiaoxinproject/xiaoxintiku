@@ -240,7 +240,9 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('Wi-Fi 热点快传')),
-      body: ListView(
+      body: SafeArea(
+        top: false,
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 48),
         children: [
           PageHead(
@@ -287,10 +289,11 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
           ),
         ],
       ),
+      ),
     );
   }
 
-  Widget _buildSenderView(dynamic p) {
+  Widget _buildSenderView(AppPalette p) {
     final running = _shareInfo != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -329,6 +332,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                         color: p.textPrimary,
                       ),
                     ),
@@ -382,12 +386,12 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
                   child: FilledButton.icon(
                     onPressed: _starting ? null : _startSend,
                     icon: _starting
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: onBarColor(p),
                             ),
                           )
                         : const Icon(Icons.wifi_tethering_rounded),
@@ -410,21 +414,31 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
               children: [
                 Row(
                   children: [
-                    PillBadge(
-                      text: _service.hotspotActive ? '热点已开启' : 'Wi-Fi 直传中',
-                      color: const Color(0xFF10B981),
+                    Semantics(
+                      label: _service.hotspotActive ? '热点状态：已开启' : '传输状态：Wi-Fi 直传中',
+                      child: PillBadge(
+                        text: _service.hotspotActive ? '热点已开启' : 'Wi-Fi 直传中',
+                        color: p.success,
+                      ),
                     ),
                     if (_service.beaconActive) ...[
                       const SizedBox(width: 6),
-                      const PillBadge(
-                        text: '蓝牙握手',
-                        color: Color(0xFF0EA5E9),
+                      Semantics(
+                        label: '蓝牙自动握手已开启',
+                        child: PillBadge(
+                          text: '蓝牙握手',
+                          color: p.accent,
+                        ),
                       ),
                     ],
                     const Spacer(),
                     Text(
                       '已传输 $_downloads 次',
-                      style: TextStyle(fontSize: 12.5, color: p.textMuted),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: p.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -480,7 +494,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
                     OutlinedButton.icon(
                       onPressed: _stopSend,
                       icon: const Icon(Icons.stop_circle_outlined, size: 17),
-                      label: const Text('停止'),
+                      label: const Text('停止', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                   ],
                 ),
@@ -500,7 +514,7 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
     );
   }
 
-  Widget _buildReceiverView(dynamic p) {
+  Widget _buildReceiverView(AppPalette p) {
     return GlassCard(
       palette: p,
       surfaceMode: state.settings.surfaceMode,
@@ -514,12 +528,12 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
             child: FilledButton.icon(
               onPressed: _receiving ? null : _receiveViaBluetooth,
               icon: _receiving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: onBarColor(p),
                       ),
                     )
                   : const Icon(Icons.bluetooth_searching_rounded),
@@ -572,19 +586,19 @@ class _LanTransferScreenState extends State<LanTransferScreen> {
                         }
                       },
                 icon: const Icon(Icons.content_paste_rounded, size: 17),
-                label: const Text('粘贴'),
+                label: const Text('粘贴', maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton.icon(
                   onPressed: _receiving ? null : _receiveAndImport,
                   icon: _receiving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: onBarColor(p),
                           ),
                         )
                       : const Icon(Icons.wifi_find_rounded),

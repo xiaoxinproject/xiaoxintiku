@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/cloze_parser.dart';
+import '../services/hesitation_service.dart';
 import '../services/llm_client.dart';
+import '../services/variant_service.dart';
 import '../state/app_state.dart';
 import '../services/keyboard_hint_service.dart';
 import '../theme/app_theme.dart';
@@ -58,6 +60,10 @@ class _QuizScreenState extends State<QuizScreen> {
   final Set<int> _selectedOrigIndices = {};
   final TextEditingController _inputCtrl = TextEditingController();
   bool _submitted = false;
+  int _questionShownAtMs = DateTime.now().millisecondsSinceEpoch;
+  int _optionChangeCount = 0;
+  HesitationRecord? _lastHesitation;
+  bool _generatingVariants = false;
   bool _lastCorrect = false;
   bool _flipped = false;
   int _flashcardSlideDir = 1;
@@ -1209,6 +1215,18 @@ class _QuizScreenState extends State<QuizScreen> {
                               color: Color(0xFF047857),
                             ),
                           ),
+                          if (_submitted &&
+                              !isMemorize &&
+                              _lastHesitation != null &&
+                              _lastHesitation!.lowConfidence)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: PillBadge(
+                                text:
+                                    '低信心已对 · ${(_lastHesitation!.elapsedMs / 1000).round()}秒 / 改选${_lastHesitation!.changeCount}次',
+                                color: const Color(0xFFF59E0B),
+                              ),
+                            ),
                           if (q.explanation.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             ClozeText(
@@ -1216,8 +1234,59 @@ class _QuizScreenState extends State<QuizScreen> {
                               palette: p,
                               fontSize: 13.5,
                               revealAll: _revealAllCloze,
-                            surfaceMode: s.settings.surfaceMode,),
+                              surfaceMode: s.settings.surfaceMode,
+                            ),
                           ],
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              onPressed: _generatingVariants
+                                  ? null
+                                  : () async {
+                                      setState(() => _generatingVariants = true);
+                                      try {
+                                        final vars =
+                                            await VariantService.generateVariants(
+                                          source: q,
+                                          provider: s.activeProvider,
+                                          count: 2,
+                                        );
+                                        if (vars.isNotEmpty && mounted) {
+                                          setState(() {
+                                            _queue.insertAll(
+                                                (_index + 1)
+                                                    .clamp(0, _queue.length),
+                                                vars);
+                                          });
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                  '已生成 ${vars.length} 道同考点变式题并插入后续队列'),
+                                            ),
+                                          );
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(
+                                              () => _generatingVariants = false);
+                                        }
+                                      }
+                                    },
+                              icon: _generatingVariants
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.alt_route_rounded, size: 16),
+                              label: Text(_generatingVariants
+                                  ? '生成变式题中…'
+                                  : '生成 2 道同考点变式题'),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1313,6 +1382,10 @@ class _QuizScreenState extends State<QuizScreen> {
                                   _selectedOrigIndices.add(opt.origIndex);
                                 }
                               } else {
+                                if (_selectedOrigIndices.isNotEmpty &&
+                                    !_selectedOrigIndices.contains(opt.origIndex)) {
+                                  _optionChangeCount++;
+                                }
                                 _selectedOrigIndices
                                   ..clear()
                                   ..add(opt.origIndex);
@@ -1782,9 +1855,19 @@ class _QuizScreenState extends State<QuizScreen> {
       }
     }
 
+    final elapsed = DateTime.now().millisecondsSinceEpoch - _questionShownAtMs;
+    final hRec = await HesitationService.record(
+      bankId: widget.bank.id,
+      questionId: q.id,
+      elapsedMs: elapsed,
+      changeCount: _optionChangeCount,
+      isCorrect: correct,
+    );
+    if (!mounted) return;
     setState(() {
       _submitted = true;
       _lastCorrect = correct;
+      _lastHesitation = hRec;
     });
     if (widget.mode == StudyMode.exam) _goNext();
   }
@@ -1794,6 +1877,9 @@ class _QuizScreenState extends State<QuizScreen> {
     _inputCtrl.clear();
     _submitted = false;
     _lastCorrect = false;
+    _questionShownAtMs = DateTime.now().millisecondsSinceEpoch;
+    _optionChangeCount = 0;
+    _lastHesitation = null;
     _flipped = false;
     _memorizeRevealed = !_memorizeMaskEnabled;
     if (_index >= 0 && _index < _queue.length) {

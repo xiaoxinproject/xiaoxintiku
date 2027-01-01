@@ -6,7 +6,9 @@ import '../services/fsrs_scheduler.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/forgetting_curve_chart.dart';
+import '../services/study_budget_service.dart';
 import '../widgets/mini_components.dart';
+import 'error_diagnosis_screen.dart';
 import 'record_screen.dart';
 
 /// 1:1 复刻小程序 pages/stats/stats（支持按「全部 / 题库集 / 指定题库」筛选学情分析）
@@ -115,6 +117,62 @@ class _StatsScreenState extends State<StatsScreen> {
       scopedRecords: scopedRecords,
       palette: p,
       surfaceMode: s.settings.surfaceMode,
+    );
+
+    final budget = StudyBudgetService.compute(
+      banks: s.banks,
+      wrongItems: s.wrongItems,
+      records: s.records,
+      todayAnswered: s.todayAnswered,
+      settings: s.settings,
+    );
+    final budgetCard = GlassCard(
+      palette: p,
+      surfaceMode: s.settings.surfaceMode,
+      borderRadius: BorderRadius.circular(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('动态复习预算',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary)),
+              const Spacer(),
+              PillBadge(
+                text: budget.daysRemaining >= 0
+                    ? '距考试 ${budget.daysRemaining} 天'
+                    : '日常计划',
+                color: p.bar,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '今日建议 ${budget.dailyBudgetTotal} 题：到期复习 ${budget.budgetReview} · 错题巩固 ${budget.budgetWrong} · 新题推进 ${budget.budgetNew}',
+            style: TextStyle(fontSize: 12.5, color: p.textPrimary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(budget.statusHint,
+              style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ErrorDiagnosisScreen(state: s),
+                ),
+              ),
+              icon: const Icon(Icons.bubble_chart_rounded, size: 18),
+              label: const Text('打开错题根因图谱与薄弱诊断'),
+            ),
+          ),
+        ],
+      ),
     );
 
     final curveCard = GlassCard(
@@ -373,6 +431,8 @@ class _StatsScreenState extends State<StatsScreen> {
                       const SizedBox(height: 12),
                       weeklyAccCard,
                       const SizedBox(height: 12),
+                      budgetCard,
+                      const SizedBox(height: 14),
                       curveCard,
                       const SizedBox(height: 12),
                       heatmapCard,

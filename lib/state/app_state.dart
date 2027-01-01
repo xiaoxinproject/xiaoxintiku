@@ -269,8 +269,9 @@ class AppState extends ChangeNotifier {
       }
     }
     banks = nextBanks;
-    await storage.saveBanks(banks);
+    // 立即同步通知 UI 刷新，避免 ReorderableListView 松手后等待落盘造成回弹闪烁
     notifyListeners();
+    await storage.saveBanks(banks);
   }
 
   Future<void> updateBankSet(String setId, String newName) async {

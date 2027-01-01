@@ -134,7 +134,7 @@ class SubscriptionService {
     final uri = Uri.parse(sub.url.trim());
     final resp = await http.get(
       uri,
-      headers: const {'User-Agent': 'XiaoxintikuApp/2.7.4'},
+      headers: const {'User-Agent': 'XiaoxintikuApp/2.8.0'},
     ).timeout(const Duration(seconds: 20));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception('下载失败（HTTP ${resp.statusCode}）');

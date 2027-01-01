@@ -237,35 +237,46 @@ class GlassCard extends StatelessWidget {
     List<BoxShadow> shadows;
 
     if (isLiquid && !enableBlur) {
-      solidColor = palette.isDark
-          ? Color.alphaBlend(palette.bar.withValues(alpha: 0.14), baseColor).withValues(alpha: 0.96)
-          : Color.alphaBlend(palette.bar.withValues(alpha: 0.08), Colors.white).withValues(alpha: 0.96);
-      borderWidth = 1.45;
+      // 模拟静止液态玻璃的柔和底色渐变，避免拖动抬起时骤然变成纯白卡片
+      solidColor = null;
+      gradient = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: palette.isDark
+            ? [
+                Color.alphaBlend(Colors.white.withValues(alpha: 0.16), palette.bg),
+                Color.alphaBlend(palette.bar.withValues(alpha: 0.14), baseColor),
+              ]
+            : [
+                Color.alphaBlend(Colors.white.withValues(alpha: 0.52), palette.bg),
+                Color.alphaBlend(palette.bar.withValues(alpha: 0.10), palette.bg),
+              ],
+      );
+      borderWidth = 1.4;
       resolvedBorderColor = palette.isDark
-          ? Colors.white.withValues(alpha: 0.30)
-          : Colors.white.withValues(alpha: 0.96);
-      shadows = [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: palette.isDark ? 0.36 : 0.12),
-          blurRadius: 18,
-          offset: const Offset(0, 8),
-        ),
-      ];
+          ? Colors.white.withValues(alpha: 0.28)
+          : Colors.white.withValues(alpha: 0.92);
+      shadows = const [];
     } else if (isFrosted && !enableBlur) {
-      solidColor = palette.isDark
-          ? baseColor.withValues(alpha: 0.95)
-          : Colors.white.withValues(alpha: 0.95);
+      solidColor = null;
+      gradient = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: palette.isDark
+            ? [
+                Color.alphaBlend(Colors.white.withValues(alpha: 0.10), baseColor),
+                baseColor,
+              ]
+            : [
+                Color.alphaBlend(Colors.white.withValues(alpha: 0.58), palette.bg),
+                Color.alphaBlend(palette.bar.withValues(alpha: 0.06), palette.bg),
+              ],
+      );
       borderWidth = 1.15;
       resolvedBorderColor = palette.isDark
           ? Colors.white.withValues(alpha: 0.22)
-          : Colors.white.withValues(alpha: 0.92);
-      shadows = [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: palette.isDark ? 0.32 : 0.10),
-          blurRadius: 16,
-          offset: const Offset(0, 6),
-        ),
-      ];
+          : Colors.white.withValues(alpha: 0.88);
+      shadows = const [];
     } else if (isLiquid) {
       blurSigma = 34;
       borderWidth = 1.45;
@@ -409,13 +420,17 @@ class PillBadge extends StatelessWidget {
             Icon(icon, size: 11, color: color),
             const SizedBox(width: 3),
           ],
-          Text(
-            text,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              height: 1.1,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                height: 1.1,
+              ),
             ),
           ),
         ],
