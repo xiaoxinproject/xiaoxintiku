@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
         private const val OCR_CHANNEL = "com.xiaoxintiku.flutter/ppocr"
         private const val WIDGET_CHANNEL = "com.xiaoxintiku.flutter/home_widget"
         private const val WIFI_HOTSPOT_CHANNEL = "com.xiaoxintiku.flutter/wifi_hotspot"
+        private const val NATIVE_PDF_CHANNEL = "com.xiaoxintiku.flutter/native_pdf"
         private val SERVICE_UUID: UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
         private val CHAR_UUID: UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
         private val HOTSPOT_CHAR_UUID: UUID = UUID.fromString("0000ffe2-0000-1000-8000-00805f9b34fb")
@@ -52,6 +53,7 @@ class MainActivity : FlutterActivity() {
     private var advertiseCallback: AdvertiseCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrExecutor = Executors.newSingleThreadExecutor()
+    private val pdfExecutor = Executors.newSingleThreadExecutor()
     private val wifiHotspotHelper by lazy { WifiHotspotHelper(this) }
     private val rxStates = ConcurrentHashMap<String, RxState>()
     @Volatile private var hotspotTokenBytes: ByteArray = ByteArray(0)
@@ -175,6 +177,41 @@ class MainActivity : FlutterActivity() {
                         hotspotTokenBytes = ByteArray(0)
                         stopBlePeripheral()
                         result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NATIVE_PDF_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "renderPaperPdf" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        pdfExecutor.execute {
+                            try {
+                                val bytes = NativePdfRenderer.renderPaperPdf(payload)
+                                mainHandler.post { result.success(bytes) }
+                            } catch (t: Throwable) {
+                                mainHandler.post {
+                                    result.error("NATIVE_PDF_ERROR", t.message ?: "原生 PDF 渲染失败", null)
+                                }
+                            }
+                        }
+                    }
+                    "renderReportPdf" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val payload = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        pdfExecutor.execute {
+                            try {
+                                val bytes = NativePdfRenderer.renderReportPdf(payload)
+                                mainHandler.post { result.success(bytes) }
+                            } catch (t: Throwable) {
+                                mainHandler.post {
+                                    result.error("NATIVE_PDF_ERROR", t.message ?: "原生 PDF 报告渲染失败", null)
+                                }
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }

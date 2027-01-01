@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -22,6 +23,82 @@ typedef PdfProgressCallback = void Function(double progress, String status);
 /// 并提供统一的悬浮进度弹窗。
 class PdfExporterService {
   static const _esc = HtmlEscape();
+  static const MethodChannel _nativePdfChannel =
+      MethodChannel('com.xiaoxintiku.flutter/native_pdf');
+
+  static String _formatPlainText(String raw) {
+    if (raw.isEmpty) return '';
+    String text = raw;
+    if (text.contains('{{')) {
+      text = ClozeParser.stripCloze(text);
+    }
+    if (text.contains('\$') || text.contains('\\')) {
+      text = MarkdownMathView.formatInlineMath(text);
+    }
+    return text;
+  }
+
+  static Map<String, dynamic> _buildPaperPayload(
+    QuestionBank bank, {
+    required bool includeAnswers,
+  }) {
+    final orderedTypes = <QuestionType>[
+      QuestionType.singleChoice,
+      QuestionType.multipleChoice,
+      QuestionType.fillInTheBlank,
+      QuestionType.shortAnswer,
+    ];
+    final grouped = <QuestionType, List<Question>>{};
+    for (final q in bank.questions) {
+      (grouped[q.type] ??= []).add(q);
+    }
+    final presentTypes =
+        orderedTypes.where((t) => (grouped[t]?.isNotEmpty ?? false)).toList();
+    final shouldGroup = presentTypes.length > 1;
+    const cnNums = ['一', '二', '三', '四'];
+
+    Map<String, dynamic> encodeQuestion(Question q, int number) {
+      final ans = q.answerIndices.isNotEmpty
+          ? q.answerIndices.map((idx) => String.fromCharCode(65 + idx)).join(', ')
+          : q.correctAnswers.join(' / ');
+      final opts = <String>[];
+      for (int j = 0; j < q.options.length; j++) {
+        opts.add('${String.fromCharCode(65 + j)}. ${_formatPlainText(q.options[j])}');
+      }
+      return {
+        'stem': '$number. [${q.type.label}] ${_formatPlainText(q.stem)}',
+        'options': opts,
+        'images': q.images.where((s) => s.trim().startsWith('data:image/')).toList(),
+        'answer': _formatPlainText(ans),
+        'explanation': includeAnswers ? _formatPlainText(q.explanation.trim()) : '',
+      };
+    }
+
+    int globalNo = 1;
+    final sections = <Map<String, dynamic>>[];
+    if (shouldGroup) {
+      for (int tIdx = 0; tIdx < presentTypes.length; tIdx++) {
+        final t = presentTypes[tIdx];
+        final list = grouped[t]!;
+        sections.add({
+          'title': '${cnNums[tIdx]}、${t.label}（共 ${list.length} 题）',
+          'questions': [for (final q in list) encodeQuestion(q, globalNo++)],
+        });
+      }
+    } else {
+      sections.add({
+        'title': '',
+        'questions': [for (final q in bank.questions) encodeQuestion(q, globalNo++)],
+      });
+    }
+
+    return {
+      'title': bank.title,
+      'totalCount': bank.questions.length,
+      'includeAnswers': includeAnswers,
+      'sections': sections,
+    };
+  }
 
   static String _escapeAndFormat(String raw) {
     if (raw.isEmpty) return '';
@@ -278,12 +355,32 @@ class PdfExporterService {
     bool includeAnswers = false,
     PdfProgressCallback? onProgress,
   }) async {
-    onProgress?.call(0.18, '正在排版 ${bank.questions.length} 道题目…');
+    onProgress?.call(0.18, '正在准备 ${bank.questions.length} 道题目…');
+    // 优先走 Android 原生 PdfDocument + StaticLayout 矢量渲染（免 WebView 冷启动，极速出图）
+    if (Platform.isAndroid) {
+      try {
+        final payload = await compute(
+          _buildPaperPayloadIsolate,
+          _PaperHtmlArgs(bank, includeAnswers),
+        );
+        onProgress?.call(0.55, '正在原生矢量引擎极速渲染…');
+        final bytes = await _nativePdfChannel.invokeMethod<Uint8List>(
+          'renderPaperPdf',
+          payload,
+        );
+        if (bytes != null && bytes.isNotEmpty) {
+          onProgress?.call(0.92, 'PDF 生成完成，准备分享…');
+          return bytes;
+        }
+      } catch (_) {
+        // 原生引擎异常时自动回退至 WebView HTML 打印引擎
+      }
+    }
     final html = await compute(
       _buildPaperHtmlIsolate,
       _PaperHtmlArgs(bank, includeAnswers),
     );
-    onProgress?.call(0.55, '正在渲染中文、图片与公式…');
+    onProgress?.call(0.55, '正在兼容渲染中文、图片与公式…');
     try {
       final bytes = await _convertHtmlToPdfSafe(html);
       onProgress?.call(0.88, 'PDF 生成完成，准备分享…');
@@ -317,6 +414,28 @@ class PdfExporterService {
     PdfProgressCallback? onProgress,
   }) async {
     onProgress?.call(0.22, '正在整理本次练习数据…');
+    if (Platform.isAndroid) {
+      try {
+        onProgress?.call(0.6, '正在原生引擎极速生成报告…');
+        final bytes = await _nativePdfChannel.invokeMethod<Uint8List>(
+          'renderReportPdf',
+          {
+            'bankTitle': record.bankTitle,
+            'modeLabel': record.mode.label,
+            'scorePercent': record.scorePercent,
+            'correct': record.correct,
+            'total': record.total,
+            'durationSeconds': record.durationSeconds,
+          },
+        );
+        if (bytes != null && bytes.isNotEmpty) {
+          onProgress?.call(0.92, '报告生成完成，准备分享…');
+          return bytes;
+        }
+      } catch (_) {
+        // 回退至 WebView HTML 打印引擎
+      }
+    }
     final html = await compute(_buildReportHtmlIsolate, record);
     onProgress?.call(0.6, '正在渲染报告页面…');
     try {
@@ -486,6 +605,9 @@ class _PaperHtmlArgs {
   final bool includeAnswers;
   const _PaperHtmlArgs(this.bank, this.includeAnswers);
 }
+
+Map<String, dynamic> _buildPaperPayloadIsolate(_PaperHtmlArgs args) =>
+    PdfExporterService._buildPaperPayload(args.bank, includeAnswers: args.includeAnswers);
 
 String _buildPaperHtmlIsolate(_PaperHtmlArgs args) =>
     PdfExporterService._buildPaperHtml(args.bank, includeAnswers: args.includeAnswers);
