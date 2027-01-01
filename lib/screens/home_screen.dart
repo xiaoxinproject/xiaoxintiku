@@ -708,44 +708,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ),
     );
-
-    if (isDraggingProxy) return card;
-    return Listener(
-      onPointerDown: (e) {
-        if (_selectMode) return;
-        _cancelHold();
-        _holdOrigin = e.position;
-        _holdBankId = b.id;
-        _holdMoved = false;
-        _holdTimer = Timer(const Duration(milliseconds: 420), () {
-          if (!mounted || _selectMode || _holdMoved || _holdBankId != b.id) return;
-          HapticFeedback.mediumImpact();
-          _justEnteredSelect = true;
-          setState(() {
-            _selectMode = true;
-            _selectedIds.add(b.id);
-          });
-        });
-      },
-      onPointerMove: (e) {
-        final origin = _holdOrigin;
-        if (origin != null && (e.position - origin).distance > 10.0) {
-          _holdMoved = true;
-          _holdTimer?.cancel();
-          _holdTimer = null;
-        }
-      },
-      onPointerUp: (_) {
-        _cancelHold();
-        if (_justEnteredSelect) {
-          Future.delayed(const Duration(milliseconds: 120), () {
-            _justEnteredSelect = false;
-          });
-        }
-      },
-      onPointerCancel: (_) => _cancelHold(),
-      child: card,
-    );
   }
 
   Widget _deckItem(String num, String label, AppPalette p, bool warn, double fs) {
@@ -940,6 +902,44 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
         ],
       ),
+    );
+
+    if (isDraggingProxy) return card;
+    return Listener(
+      onPointerDown: (e) {
+        if (_selectMode) return;
+        _cancelHold();
+        _holdOrigin = e.position;
+        _holdBankId = b.id;
+        _holdMoved = false;
+        _holdTimer = Timer(const Duration(milliseconds: 420), () {
+          if (!mounted || _selectMode || _holdMoved || _holdBankId != b.id) return;
+          HapticFeedback.mediumImpact();
+          _justEnteredSelect = true;
+          setState(() {
+            _selectMode = true;
+            _selectedIds.add(b.id);
+          });
+        });
+      },
+      onPointerMove: (e) {
+        final origin = _holdOrigin;
+        if (origin != null && (e.position - origin).distance > 10.0) {
+          _holdMoved = true;
+          _holdTimer?.cancel();
+          _holdTimer = null;
+        }
+      },
+      onPointerUp: (_) {
+        _cancelHold();
+        if (_justEnteredSelect) {
+          Future.delayed(const Duration(milliseconds: 120), () {
+            _justEnteredSelect = false;
+          });
+        }
+      },
+      onPointerCancel: (_) => _cancelHold(),
+      child: card,
     );
   }
 
