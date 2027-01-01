@@ -946,7 +946,7 @@ class XxtManifest {
 
   const XxtManifest({
     this.formatVersion = 2,
-    this.appVersion = '3.0.3',
+    this.appVersion = '3.1.0',
     this.dbVersion = 2,
     required this.exportedAt,
     required this.dataSha256,

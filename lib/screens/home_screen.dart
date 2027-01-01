@@ -558,7 +558,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         return ReorderableDelayedDragStartListener(
                           key: ValueKey('bank_${b.id}'),
                           index: idx,
-                          enabled: !_selectMode,
+                          enabled: true,
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: _bankRow(b, idx, s, p, fs),

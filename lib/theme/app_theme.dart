@@ -278,8 +278,8 @@ class GlassCard extends StatelessWidget {
           : Colors.white.withValues(alpha: 0.88);
       shadows = const [];
     } else if (isLiquid) {
-      blurSigma = 34;
-      borderWidth = 1.45;
+      blurSigma = 36;
+      borderWidth = 1.35;
       resolvedBorderColor = palette.isDark
           ? Colors.white.withValues(alpha: 0.32)
           : Colors.white.withValues(alpha: 0.96);
@@ -328,8 +328,8 @@ class GlassCard extends StatelessWidget {
                 baseColor.withValues(alpha: 0.46),
               ]
             : [
-                Colors.white.withValues(alpha: 0.68),
-                baseColor.withValues(alpha: 0.52),
+                Colors.white.withValues(alpha: 0.58),
+                baseColor.withValues(alpha: 0.42),
               ],
       );
       shadows = [
@@ -437,4 +437,21 @@ class PillBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// 轻量内联材质底色辅助（让刷题页/结算页等非 GlassCard 容器同样随 surfaceMode 通透变化）
+Color glassSurfaceColor(AppPalette palette, String surfaceMode, {Color? base}) {
+  final c = base ?? palette.card;
+  if (surfaceMode == 'liquid') {
+    return palette.isDark
+        ? Color.alphaBlend(Colors.white.withValues(alpha: 0.08), c).withValues(alpha: 0.46)
+        : Color.alphaBlend(Colors.white.withValues(alpha: 0.34), c).withValues(alpha: 0.54);
+  }
+  if (surfaceMode == 'frosted') {
+    return palette.isDark
+        ? c.withValues(alpha: 0.62)
+        : Color.alphaBlend(Colors.white.withValues(alpha: 0.24), c).withValues(alpha: 0.68);
+  }
+  return c;
 }

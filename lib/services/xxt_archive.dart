@@ -147,7 +147,7 @@ class XxtArchiveService {
     required Map<String, WrongItem> wrongItems,
     required List<PracticeRecord> records,
     Map<String, Uint8List> images = const {},
-    String appVersion = '3.0.3',
+    String appVersion = '3.1.0',
   }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final (bundledBanks, allImages) = _bundleQuestionImages(banks, images);
@@ -198,7 +198,7 @@ class XxtArchiveService {
   }
 
   /// 导出单个题库为 `.xxt` v2 容器（含所有题目关联图片）
-  static Uint8List exportSingleBank(QuestionBank bank, {String appVersion = '3.0.3'}) {
+  static Uint8List exportSingleBank(QuestionBank bank, {String appVersion = '3.1.0'}) {
     return exportBackupV2(
       banks: [bank],
       bankSets: const [],

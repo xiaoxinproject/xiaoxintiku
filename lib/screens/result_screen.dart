@@ -454,7 +454,7 @@ class _ResultScreenState extends State<ResultScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: p.card,
+        color: glassSurfaceColor(p, state.settings.surfaceMode),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: p.isDark
@@ -1176,7 +1176,7 @@ class _ResultScreenState extends State<ResultScreen> {
           margin: const EdgeInsets.fromLTRB(18, 0, 18, 14),
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: p.card,
+            color: glassSurfaceColor(p, state.settings.surfaceMode),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: border, width: 0.8),
             boxShadow: [

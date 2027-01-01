@@ -213,6 +213,12 @@ class _QuizScreenState extends State<QuizScreen> {
                     _buildQuizBottomBar(q, p, isMemorize),
                 ],
               ),
+              if (_showScratchpad)
+                ScratchpadOverlay(
+                  palette: p,
+                  surfaceMode: s.settings.surfaceMode,
+                  onClose: () => setState(() => _showScratchpad = false),
+                ),
               if (_paused && !isFlashcard)
                 Positioned.fill(
                   child: Container(
@@ -222,7 +228,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 32, vertical: 24),
                       decoration: BoxDecoration(
-                        color: p.card,
+                        color: glassSurfaceColor(p, s.settings.surfaceMode),
                         borderRadius: BorderRadius.circular(22),
                       ),
                       child: Column(
@@ -282,7 +288,7 @@ class _QuizScreenState extends State<QuizScreen> {
     return Container(
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      color: p.card,
+      color: glassSurfaceColor(p, widget.state.settings.surfaceMode),
       child: Row(
         children: [
           IconButton(
@@ -315,7 +321,22 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
+          Semantics(
+            label: '手写草稿板',
+            child: IconButton(
+              tooltip: '草稿板',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              color: _showScratchpad ? p.bar : p.textMuted,
+              icon: const Icon(Icons.draw_rounded),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                setState(() => _showScratchpad = !_showScratchpad);
+              },
+            ),
+          ),
+          const SizedBox(width: 4),
           GestureDetector(
             onTap: () => setState(() => _paused = !_paused),
             child: Container(
@@ -668,7 +689,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       height: double.infinity,
                       padding: const EdgeInsets.all(22),
                       decoration: BoxDecoration(
-                        color: p.card,
+                        color: glassSurfaceColor(p, s.settings.surfaceMode),
                         borderRadius: BorderRadius.circular(24),
                         boxShadow: [
                           BoxShadow(
@@ -954,7 +975,7 @@ class _QuizScreenState extends State<QuizScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: p.card,
+              color: glassSurfaceColor(p, widget.state.settings.surfaceMode),
               borderRadius: BorderRadius.circular(999),
               boxShadow: [
                 BoxShadow(
@@ -1162,7 +1183,7 @@ class _QuizScreenState extends State<QuizScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 20, vertical: 10),
                           decoration: BoxDecoration(
-                            color: p.card,
+                            color: glassSurfaceColor(p, s.settings.surfaceMode),
                             borderRadius: BorderRadius.circular(999),
                             boxShadow: [
                               BoxShadow(
@@ -1359,7 +1380,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 final isAnswer = q.answerIndices.contains(opt.origIndex);
 
                 Color borderColor = p.line;
-                Color bg = p.card;
+                Color bg = glassSurfaceColor(p, s.settings.surfaceMode);
                 if (showExp && isAnswer) {
                   borderColor = p.success;
                   bg = p.success.withValues(alpha: 0.12);
@@ -1406,7 +1427,7 @@ class _QuizScreenState extends State<QuizScreen> {
                         ),
                       ),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Container(
                             width: 24,
@@ -1448,7 +1469,7 @@ class _QuizScreenState extends State<QuizScreen> {
                           KeyHintBadge(
                             label: '${dispIdx + 1}',
                             palette: p,
-                            margin: const EdgeInsets.only(left: 8, top: 2),
+                            margin: const EdgeInsets.only(left: 8),
                           ),
                         ],
                       ),
@@ -1480,7 +1501,7 @@ class _QuizScreenState extends State<QuizScreen> {
         adaptive.horizontalPadding,
         14,
       ),
-      color: p.card,
+      color: glassSurfaceColor(p, widget.state.settings.surfaceMode),
       child: AdaptiveCenter(
         maxWidth: adaptive.quizMaxWidth,
         child: Row(

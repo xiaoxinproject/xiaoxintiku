@@ -70,7 +70,7 @@ class KeyHintBadge extends StatelessWidget {
     required this.label,
     this.palette,
     this.onPrimary = false,
-    this.fontSize = 10.5,
+    this.fontSize = 11.0,
     this.margin,
   });
 
@@ -80,37 +80,47 @@ class KeyHintBadge extends StatelessWidget {
       valueListenable: KeyboardHintService.instance.active,
       builder: (context, isActive, _) {
         if (!isActive) return const SizedBox.shrink();
+        final isSingle = label.length == 1;
+        final resolvedSize = fontSize < 11.0 ? 11.0 : fontSize;
         final fg = onPrimary
-            ? Colors.white.withValues(alpha: 0.88)
+            ? Colors.white.withValues(alpha: 0.86)
             : (palette?.textMuted ?? const Color(0xFF6B7280))
-                .withValues(alpha: 0.78);
+                .withValues(alpha: 0.68);
         final border = onPrimary
-            ? Colors.white.withValues(alpha: 0.36)
-            : (palette?.line ?? const Color(0xFFD1D5DB))
-                .withValues(alpha: 0.85);
+            ? Colors.white.withValues(alpha: 0.34)
+            : (palette?.textMuted ?? const Color(0xFF9CA3AF))
+                .withValues(alpha: palette?.isDark == true ? 0.34 : 0.32);
         final bg = onPrimary
-            ? Colors.white.withValues(alpha: 0.14)
+            ? Colors.white.withValues(alpha: 0.10)
             : (palette?.isDark == true
-                ? Colors.white.withValues(alpha: 0.06)
-                : Colors.black.withValues(alpha: 0.03));
+                ? Colors.white.withValues(alpha: 0.04)
+                : Colors.black.withValues(alpha: 0.018));
         return Container(
           margin: margin,
-          constraints: const BoxConstraints(minWidth: 18, minHeight: 16),
-          padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
+          alignment: Alignment.center,
+          constraints: BoxConstraints(
+            minWidth: isSingle ? 20 : 28,
+            minHeight: 20,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: isSingle ? 4 : 6.5,
+            vertical: 1.5,
+          ),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(color: border, width: 0.9),
           ),
           child: Text(
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: fontSize,
+              fontSize: resolvedSize,
               height: 1.05,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: fg,
-              letterSpacing: 0.1,
+              letterSpacing: isSingle ? 0 : 0.15,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         );

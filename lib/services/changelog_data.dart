@@ -15,6 +15,24 @@ class ChangelogEntry {
 /// 更新日志（2.2.0 之后全部更新已整合至 2.3.0）
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '3.1.0',
+    date: '2027-01-02',
+    headline: '全局材质通透增强、极简键帽提示重构与刷题手写草稿板',
+    changes: [
+      '新增半透明手写草稿板 ScratchpadOverlay（quiz_screen 顶栏笔图标一键开启）：支持 3 色画笔、粗细切换、橡皮擦、撤销、清空与悬浮毛玻璃胶囊工具栏',
+      '按极简轮廓键帽规范重构 KeyHintBadge：单键为 20×20 柔和圆角方框（1/2/3/4 垂直居中置于选项最右侧），Space/← 等组合键为轻盈圆角长框',
+      '增强 GlassCard 在液态玻璃（blurSigma 36）与磨砂（0.58/0.42）模式下的通透度；新增 glassSurfaceColor() 并覆盖 quiz_screen 与 result_screen 原先纯色 p.card 的顶栏、底栏、题卡、选项与浮层',
+    ],
+  ),
+  ChangelogEntry(
+    version: '3.0.4',
+    date: '2027-01-02',
+    headline: '修复进入多选模式后无法拖拽排序的问题',
+    changes: [
+      '首页多选模式下重新开启 ReorderableDelayedDragStartListener(enabled: true)，勾选期间仍可长按拖动调整题库顺序',
+    ],
+  ),
+  ChangelogEntry(
     version: '3.0.3',
     date: '2027-01-01',
     headline: '补齐全局边缘渐隐、返回手势退出多选与 SnackBar 队列/错误清洗',

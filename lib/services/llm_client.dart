@@ -995,7 +995,7 @@ class LlmClientService {
         'format': 'json',
       });
       final resp = await http.get(uri, headers: {
-        'User-Agent': 'XiaoxintikuApp/3.0.3',
+        'User-Agent': 'XiaoxintikuApp/3.1.0',
       }).timeout(const Duration(seconds: 6));
       if (resp.statusCode != 200) return null;
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
