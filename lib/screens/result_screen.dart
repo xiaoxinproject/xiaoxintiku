@@ -106,6 +106,7 @@ class _ResultScreenState extends State<ResultScreen> {
           builder: (_) => QuizScreen(
             state: state,
             bank: bank,
+            questions: bank.questions,
             mode: StudyMode.exam,
           ),
         ),
@@ -117,6 +118,7 @@ class _ResultScreenState extends State<ResultScreen> {
           builder: (_) => QuizScreen(
             state: state,
             bank: bank,
+            questions: bank.questions,
             mode: StudyMode.random,
           ),
         ),
@@ -128,6 +130,7 @@ class _ResultScreenState extends State<ResultScreen> {
           builder: (_) => QuizScreen(
             state: state,
             bank: bank,
+            questions: bank.questions,
             mode: StudyMode.drill,
           ),
         ),
@@ -139,6 +142,7 @@ class _ResultScreenState extends State<ResultScreen> {
           builder: (_) => QuizScreen(
             state: state,
             bank: bank,
+            questions: bank.questions,
             mode: StudyMode.flashcard,
           ),
         ),
@@ -152,6 +156,7 @@ class _ResultScreenState extends State<ResultScreen> {
           builder: (_) => QuizScreen(
             state: state,
             bank: bank,
+            questions: bank.questions,
             mode: StudyMode.sequence,
           ),
         ),
