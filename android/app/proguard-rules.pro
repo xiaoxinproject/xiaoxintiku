@@ -12,7 +12,8 @@
 
 # Google ML Kit Chinese Text Recognition
 -keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.** { *; }
+# 交由各 AAR 自带的 consumer-rules 精确保留，避免整包保留 Play Services
+-dontwarn com.google.android.gms.**
 -dontwarn com.google.mlkit.**
 
 # App native platform channels & OCR engine

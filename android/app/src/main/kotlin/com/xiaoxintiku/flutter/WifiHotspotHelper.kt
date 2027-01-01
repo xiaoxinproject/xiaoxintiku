@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.URL
 import java.util.concurrent.Executors
 
@@ -263,44 +264,96 @@ class WifiHotspotHelper(private val context: Context) {
         }
     }
 
+    private fun resolveCandidateHosts(targetNet: Network?, tokenHost: String): List<String> {
+        val hosts = LinkedHashSet<String>()
+        if (targetNet != null) {
+            try {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                val lp = cm?.getLinkProperties(targetNet)
+                if (lp != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val dhcp = lp.dhcpServerAddress
+                        if (dhcp is Inet4Address) {
+                            dhcp.hostAddress?.let { if (it.isNotEmpty() && it != "0.0.0.0") hosts.add(it) }
+                        }
+                    }
+                    for (route in lp.routes) {
+                        val gw = route.gateway
+                        if (gw is Inet4Address) {
+                            gw.hostAddress?.let { if (it.isNotEmpty() && it != "0.0.0.0") hosts.add(it) }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        if (tokenHost.isNotEmpty()) hosts.add(tokenHost)
+        hosts.add("192.168.43.1")
+        hosts.add("192.168.49.1")
+        return hosts.toList()
+    }
+
     fun fetchUrl(urlStr: String, onResult: (ByteArray?, String?) -> Unit) {
         val targetNet = boundNetwork
         ioExecutor.execute {
-            var conn: HttpURLConnection? = null
-            try {
-                val url = URL(urlStr)
-                conn = if (targetNet != null) {
-                    targetNet.openConnection(url) as HttpURLConnection
-                } else {
-                    url.openConnection() as HttpURLConnection
-                }
-                conn.connectTimeout = 8000
-                conn.readTimeout = 25000
-                conn.requestMethod = "GET"
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    mainHandler.post { onResult(null, "HTTP $code") }
-                    return@execute
-                }
-                val out = ByteArrayOutputStream()
-                conn.inputStream.use { input ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
+            val baseUrl = try {
+                URL(urlStr)
+            } catch (e: Throwable) {
+                mainHandler.post { onResult(null, "无效地址：$urlStr") }
+                return@execute
+            }
+            val port = if (baseUrl.port > 0) baseUrl.port else 8989
+            val path = if (baseUrl.file.isNotEmpty()) baseUrl.file else "/bundle.xxt"
+            val candidates = resolveCandidateHosts(targetNet, baseUrl.host ?: "")
+
+            var lastErr = "下载失败"
+            for (round in 0..1) {
+                for (host in candidates) {
+                    var conn: HttpURLConnection? = null
+                    try {
+                        val attemptUrl = URL("http", host, port, path)
+                        conn = if (targetNet != null) {
+                            targetNet.openConnection(attemptUrl) as HttpURLConnection
+                        } else {
+                            attemptUrl.openConnection() as HttpURLConnection
+                        }
+                        conn.connectTimeout = 3500
+                        conn.readTimeout = 25000
+                        conn.requestMethod = "GET"
+                        val code = conn.responseCode
+                        if (code !in 200..299) {
+                            lastErr = "HTTP $code ($host:$port)"
+                            continue
+                        }
+                        val out = ByteArrayOutputStream()
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        val bytes = out.toByteArray()
+                        mainHandler.post { onResult(bytes, null) }
+                        return@execute
+                    } catch (e: Throwable) {
+                        lastErr = "无法连接 $host:$port（${e.message ?: "超时"}）"
+                    } finally {
+                        try {
+                            conn?.disconnect()
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
-                val bytes = out.toByteArray()
-                mainHandler.post { onResult(bytes, null) }
-            } catch (e: Throwable) {
-                mainHandler.post { onResult(null, e.message ?: "下载失败") }
-            } finally {
-                try {
-                    conn?.disconnect()
-                } catch (_: Throwable) {
+                if (round == 0) {
+                    try {
+                        Thread.sleep(400L)
+                    } catch (_: InterruptedException) {
+                    }
                 }
             }
+            mainHandler.post { onResult(null, lastErr) }
         }
     }
 

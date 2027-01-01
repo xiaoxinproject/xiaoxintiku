@@ -319,11 +319,15 @@ class LanTransferService {
 
   /// 通过原生绑定热点的 Network 下载，避免 Android 切到无外网热点后 HTTP 仍走移动数据
   static Future<Uint8List> fetchOverHotspot(String url) async {
-    final res = await _channel.invokeMethod<Uint8List>('fetchUrl', {'url': url});
-    if (res == null || res.isEmpty) {
-      throw Exception('从热点下载题库失败');
+    try {
+      final res = await _channel.invokeMethod<Uint8List>('fetchUrl', {'url': url});
+      if (res == null || res.isEmpty) {
+        throw Exception('从热点下载题库失败');
+      }
+      return res;
+    } on PlatformException catch (e) {
+      throw Exception((e.message?.isNotEmpty == true) ? e.message! : '从热点下载题库失败');
     }
-    return res;
   }
 
   /// 探测本机首选 IPv4 地址（优先热点网段 192.168.43.x / 192.168.49.x，其次普通内网）
@@ -334,23 +338,31 @@ class LanTransferService {
         includeLoopback: false,
       );
       String? hotspotIp;
+      String? apIfaceIp;
       String? lanIp;
       const ignoredPrefixes = ['rmnet', 'ccmni', 'pdp', 'wwan', 'cell', 'tun', 'ppp', 'dummy'];
       for (final iface in interfaces) {
         final name = iface.name.toLowerCase();
         if (ignoredPrefixes.any(name.startsWith)) continue;
+        final isApIface = name.startsWith('ap') ||
+            name.contains('softap') ||
+            name.contains('swlan') ||
+            name.contains('p2p') ||
+            (name.startsWith('wlan') && name != 'wlan0');
         for (final addr in iface.addresses) {
           final ip = addr.address;
           if (ip.startsWith('192.168.43.') || ip.startsWith('192.168.49.')) {
             hotspotIp = ip;
-          } else if (name.contains('ap') || name.contains('swlan') || name.contains('wlan')) {
+          } else if (isApIface) {
+            apIfaceIp ??= ip;
+          } else if (name.contains('wlan')) {
             lanIp ??= ip;
           } else if (ip.startsWith('192.168.') || ip.startsWith('172.')) {
             lanIp ??= ip;
           }
         }
       }
-      return hotspotIp ?? lanIp ?? fallback;
+      return hotspotIp ?? apIfaceIp ?? lanIp ?? fallback;
     } catch (_) {
       return fallback;
     }
@@ -401,6 +413,9 @@ class LanTransferService {
     }
     _server = server;
     activePort = server.port;
+    if (hotspotActive) {
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+    }
     activeHost = await detectLocalIp(
       fallback: hotspotActive ? '192.168.43.1' : '127.0.0.1',
     );

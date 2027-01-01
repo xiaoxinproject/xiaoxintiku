@@ -15,6 +15,102 @@ class ChangelogEntry {
 /// 更新日志（2.2.0 之后全部更新已整合至 2.3.0）
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '3.0.1',
+    date: '2027-01-01',
+    headline: '修复热点连接后下载超时（HOTSPOT_HTTP_ERROR）',
+    changes: [
+      '接收端 WifiHotspotHelper.kt 改为优先读取当前绑定热点网络的 DHCP 服务器与路由网关 IPv4，自动按顺序探测网关 / 口令地址 / 192.168.43.1 / 192.168.49.1（3.5s 单次超时 + 自动重试 1 次）',
+      '发送端开启本地热点后等待 450ms 再探测 IP，并优先识别 ap / softap / swlan / p2p / 非 wlan0 热点网卡，避免误取校园网 wlan0 地址',
+      '优化 PlatformException 错误文案提取，提示更清晰',
+    ],
+  ),
+  ChangelogEntry(
+    version: '3.0.0',
+    date: '2027-01-01',
+    headline: '上线桌面「微复习」可交互小组件与通知栏直接答题卡片，版本升级至 3.0.0',
+    changes: [
+      '新增 4×2 桌面「微复习 · 今日一题」可交互小组件（MicroReviewWidgetProvider），支持直接在桌面点选 A/B/C/D 即时判题与一键换题',
+      '新增通知栏直接答题卡片，复用同一套自定义 RemoteViews 布局，展开即可作答并切换下一题；设置页新增「微复习通知卡片 · 发送一条」快捷入口',
+      '优先同步 FSRS 错题/到期单选题队列，桌面与通知栏作答写入待回放队列，下次启动 App 自动回放并更新今日打卡、错题本与 FSRS 曲线',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.9.4',
+    date: '2027-01-01',
+    headline: '全局边缘渐隐统一、刷题计时局部刷新、异常日志清理与单测补全',
+    changes: [
+      '新增可复用 EdgeFadeOverlay 组件，补齐 stats_screen、detail_screen、wrong_screen、llm_settings_screen、ocr_settings_screen、ai_review_screen 的顶部/底部边缘渐隐',
+      '为 ai_review_screen 补齐 maxWidth: 760 平板横屏居中限宽',
+      '将 quiz_screen 计时器改为 ValueNotifier<int> + ValueListenableBuilder 局部刷新，避免每秒整页 setState 重建',
+      '清理 lib/ 内全部 29 处空 catch {} 为带模块标签的 debugPrint 日志；android/app/build.gradle 支持读取可选 key.properties 正式签名并附 android/key.properties.example 模板',
+      '新增 test/hotspot_share_info_test.dart 覆盖 XXTWIFI: 口令编解码与直连 URL 解析',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.9.3',
+    date: '2027-01-01',
+    headline: '无损安装包瘦身：开启 .so 压缩、中英资源裁剪与 R8 规则收紧',
+    changes: [
+      '在 android/app/build.gradle 启用 packaging.jniLibs.useLegacyPackaging = true，压缩 APK 内原生 .so 库以降低下载体积，完整保留双离线 OCR 引擎与 PDF 回退',
+      '配置 resourceConfigurations 仅保留 zh / zh-rCN / en 语言资源，排除多余 META-INF 与调试元数据',
+      '收紧 proguard-rules.pro，移除过于宽泛的 com.google.android.gms.** 全量保留规则',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.9.2',
+    date: '2027-01-01',
+    headline: '修复 Wi-Fi 热点直连失败，重构快传界面与精简文案',
+    changes: [
+      '修复 WifiHotspotHelper.kt 在连接 AndroidShare_ 等本地热点时的失败问题：补充 Wi-Fi 开关检测、移除 NET_CAPABILITY_VALIDATED、传入 timeoutMs 并增加 WPA2→WPA3 回退',
+      '替换原默认橘色 SegmentedButton 为现代滑动胶囊切换器（AnimatedAlign + AnimatedSwitcher）',
+      '题库长复选列表收起为紧凑摘要卡片 + 可搜索/分组筛选的 DraggableScrollableSheet，并新增「已连热点，直接下载」回退按钮',
+      '移除多余说明文字与重复页头，补充顶部/底部平滑边缘渐隐并统一按钮高度为 48dp',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.9.1',
+    date: '2027-01-01',
+    headline: '重构六种模式刷题结算页，同步悬浮胶囊底栏与边缘渐隐',
+    changes: [
+      '重做 result_screen.dart 六种模式结算视图，采用极简文案、充足留白与顶部/底部平滑边缘渐隐',
+      '底栏改为与主页 FloatingCapsuleTabBar 材质同步的悬浮胶囊，并统一 3 个操作按钮高度为 52dp',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.9.0',
+    date: '2027-01-01',
+    headline: '新增 Android 原生矢量 PDF 导出引擎',
+    changes: [
+      '新增 NativePdfRenderer.kt（基于 PdfDocument + StaticLayout + Canvas），通过 MethodChannel 接入 pdf_exporter.dart',
+      '导出失败时自动回退至 Printing.convertHtml，兼顾清晰度与兼容性',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.8.3',
+    date: '2027-01-01',
+    headline: '首页分组与多选栏补齐快传入口',
+    changes: [
+      '在首页分组菜单与多选底栏新增 Wi-Fi 热点快传快捷入口',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.8.2',
+    date: '2027-01-01',
+    headline: '题库详情与首页卡片菜单补齐快传/PK 入口',
+    changes: [
+      '在 detail_screen 与 home_screen 单题库更多菜单中新增「Wi-Fi 热点快传」与「局域网实时 PK」入口',
+    ],
+  ),
+  ChangelogEntry(
+    version: '2.8.1',
+    date: '2027-01-01',
+    headline: '修复多页面 UI 审计问题与徽章溢出',
+    changes: [
+      '修复 subscriptions、lan_transfer、error_diagnosis、oral_practice、paper_sync、lan_pk 六个页面的布局与溢出问题',
+      '为 app_theme.dart 中的 PillBadge 补充 Flexible 与省略号保护',
+    ],
+  ),
+  ChangelogEntry(
     version: '2.8.0',
     date: '2027-01-01',
     headline: '上线六大创新学习功能：错题根因图谱、变式题裂变、口述踩点批改、动态预算、纸质卷联动与实时 PK',
