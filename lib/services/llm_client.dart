@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import 'package:flutter/foundation.dart';
 
 class LlmResponse {
   final String text;
@@ -228,7 +229,7 @@ class LlmClientService {
           if (resp.statusCode >= 200 && resp.statusCode < 300) {
             return '接口连通（/models 验证通过）';
           }
-        } catch (_) {}
+        } catch (e) { debugPrint('[llm_client] $e'); }
       }
       rethrow;
     }
@@ -1063,7 +1064,7 @@ class LlmClientService {
       final decoded = jsonDecode(text);
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
       if (decoded is List) return {'questions': decoded};
-    } catch (_) {}
+    } catch (e) { debugPrint('[llm_client] $e'); }
     return null;
   }
 

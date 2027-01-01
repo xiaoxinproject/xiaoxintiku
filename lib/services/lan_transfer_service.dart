@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import '../models/models.dart';
 import 'xxt_archive.dart';
+import 'package:flutter/foundation.dart';
 
 /// 局域网快传连接信息（发送端开启热点后生成，接收端解析后自动连接热点）
 class HotspotShareInfo {
@@ -132,7 +133,7 @@ class LanTransferService {
         Permission.bluetoothAdvertise,
         Permission.bluetoothConnect,
       ].request();
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_transfer_service] $e'); }
   }
 
   /// 申请接收端扫描蓝牙与连接热点所需的运行时权限
@@ -144,7 +145,7 @@ class LanTransferService {
         Permission.nearbyWifiDevices,
         Permission.locationWhenInUse,
       ].request();
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_transfer_service] $e'); }
   }
 
   static const String bleServiceUuid = '0000ffe0-0000-1000-8000-00805f9b34fb';
@@ -167,7 +168,7 @@ class LanTransferService {
   static Future<void> stopHotspotBeacon() async {
     try {
       await _channel.invokeMethod('stopHotspotBeacon');
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_transfer_service] $e'); }
   }
 
   /// 接收端通过 BLE 自动扫描发送端并读取 FFE2 特征值上的 XXTWIFI 口令
@@ -182,7 +183,7 @@ class LanTransferService {
 
     try {
       await FlutterBluePlus.stopScan();
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_transfer_service] $e'); }
 
     sub = FlutterBluePlus.scanResults.listen((results) {
       if (completer.isCompleted) return;
@@ -211,7 +212,7 @@ class LanTransferService {
       }
       try {
         await FlutterBluePlus.stopScan();
-      } catch (_) {}
+      } catch (e) { debugPrint('[lan_transfer_service] $e'); }
 
       onStatus?.call('已发现发送端，正在通过蓝牙读取热点口令…');
       await device.connect(timeout: const Duration(seconds: 8));
@@ -232,14 +233,14 @@ class LanTransferService {
       } finally {
         try {
           await device.disconnect();
-        } catch (_) {}
+        } catch (e) { debugPrint('[lan_transfer_service] $e'); }
       }
       return null;
     } finally {
       await sub.cancel();
       try {
         await FlutterBluePlus.stopScan();
-      } catch (_) {}
+      } catch (e) { debugPrint('[lan_transfer_service] $e'); }
     }
   }
 
@@ -284,7 +285,7 @@ class LanTransferService {
   static Future<void> stopNativeHotspot() async {
     try {
       await _channel.invokeMethod('stopHotspot');
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_transfer_service] $e'); }
   }
 
   /// 接收端自动连接到发送端热点
@@ -313,7 +314,7 @@ class LanTransferService {
   static Future<void> disconnectNativeHotspot() async {
     try {
       await _channel.invokeMethod('disconnectHotspot');
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_transfer_service] $e'); }
   }
 
   /// 通过原生绑定热点的 Network 下载，避免 Android 切到无外网热点后 HTTP 仍走移动数据
@@ -438,7 +439,7 @@ class LanTransferService {
         try {
           req.response.statusCode = HttpStatus.internalServerError;
           await req.response.close();
-        } catch (_) {}
+        } catch (e) { debugPrint('[lan_transfer_service] $e'); }
       }
     });
 
@@ -485,7 +486,7 @@ class LanTransferService {
     if (s != null) {
       try {
         await s.close(force: true);
-      } catch (_) {}
+      } catch (e) { debugPrint('[lan_transfer_service] $e'); }
     }
     if (beaconActive) {
       await stopHotspotBeacon();

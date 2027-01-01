@@ -241,7 +241,9 @@ class _StatsScreenState extends State<StatsScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListView(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: ListView(
         padding: EdgeInsets.only(
           top: MediaQuery.of(context).padding.top,
           bottom: 110,
@@ -534,6 +536,7 @@ class _StatsScreenState extends State<StatsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

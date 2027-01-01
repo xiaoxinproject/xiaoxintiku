@@ -100,7 +100,7 @@ class _LanPkScreenState extends State<LanPkScreen> {
         try {
           req.response.statusCode = HttpStatus.internalServerError;
           await req.response.close();
-        } catch (_) {}
+        } catch (e) { debugPrint('[lan_pk_screen] $e'); }
       }
     });
     if (!mounted) return;
@@ -163,7 +163,7 @@ class _LanPkScreenState extends State<LanPkScreen> {
         headers: const {'Content-Type': 'application/json'},
         body: jsonEncode({'correct': ok}),
       );
-    } catch (_) {}
+    } catch (e) { debugPrint('[lan_pk_screen] $e'); }
   }
 
   @override

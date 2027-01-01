@@ -174,7 +174,9 @@ class _DetailScreenState extends State<DetailScreen> {
           ),
         ],
       ),
-      body: ListView(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
           // 小程序通栏页头 + 5格题型统计
@@ -481,6 +483,7 @@ class _DetailScreenState extends State<DetailScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -1148,3 +1148,65 @@ class _BrandLogoPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+
+/// 顶部/底部平滑边缘渐隐遮罩（配合悬浮胶囊底栏与滚动列表使用，消除硬裁切感）
+class EdgeFadeOverlay extends StatelessWidget {
+  final Color bgColor;
+  final Widget child;
+  final double topHeight;
+  final double bottomHeight;
+
+  const EdgeFadeOverlay({
+    super.key,
+    required this.bgColor,
+    required this.child,
+    this.topHeight = 20,
+    this.bottomHeight = 36,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        child,
+        if (topHeight > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: topHeight,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [bgColor, bgColor.withValues(alpha: 0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (bottomHeight > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: bottomHeight,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [bgColor, bgColor.withValues(alpha: 0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

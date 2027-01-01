@@ -21,7 +21,8 @@ import java.util.concurrent.Executors
  * - 发送端（Android 8.0+）：通过 WifiManager.startLocalOnlyHotspot 开启临时本地热点，
  *   无需流量或路由器，返回自动生成的 SSID、密码与本机网关 IP。
  * - 接收端（Android 10+）：通过 WifiNetworkSpecifier + ConnectivityManager.requestNetwork
- *   自动连接发送端热点，并在该绑定 Network 上直接拉取 `/bundle.xxt`。
+ *   自动连接发送端热点（移除 INTERNET 与 VALIDATED 校验，支持 WPA2→WPA3 回退与超时控制），
+ *   并在绑定 Network 上直接拉取 `/bundle.xxt`。
  */
 class WifiHotspotHelper(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -116,15 +117,41 @@ class WifiHotspotHelper(private val context: Context) {
     fun connectToHotspot(
         ssid: String,
         password: String,
-        timeoutMs: Long = 20000L,
+        timeoutMs: Long = 22000L,
         onResult: (Map<String, Any?>) -> Unit
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            onResult(mapOf("ok" to false, "error" to "Android 10 以下暂不支持自动切网，请手动连接热点 $ssid"))
+            onResult(
+                mapOf(
+                    "ok" to false,
+                    "code" to "UNSUPPORTED",
+                    "error" to "Android 10 以下暂不支持自动切网，请手动连接热点 $ssid",
+                )
+            )
+            return
+        }
+        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (wifiManager != null && !wifiManager.isWifiEnabled) {
+            onResult(
+                mapOf(
+                    "ok" to false,
+                    "code" to "WIFI_OFF",
+                    "error" to "请先开启手机 Wi-Fi 开关后再连接 $ssid",
+                )
+            )
             return
         }
         disconnectHotspot()
+        attemptConnect(ssid, password, useWpa3 = false, timeoutMs = timeoutMs, onResult = onResult)
+    }
 
+    private fun attemptConnect(
+        ssid: String,
+        password: String,
+        useWpa3: Boolean,
+        timeoutMs: Long,
+        onResult: (Map<String, Any?>) -> Unit
+    ) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         if (cm == null) {
             onResult(mapOf("ok" to false, "error" to "无法获取网络服务"))
@@ -133,12 +160,18 @@ class WifiHotspotHelper(private val context: Context) {
 
         val specifierBuilder = WifiNetworkSpecifier.Builder().setSsid(ssid)
         if (password.isNotEmpty()) {
-            specifierBuilder.setWpa2Passphrase(password)
+            if (useWpa3 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                specifierBuilder.setWpa3Passphrase(password)
+            } else {
+                specifierBuilder.setWpa2Passphrase(password)
+            }
         }
 
+        // 移除 INTERNET 与 VALIDATED 校验，避免 MIUI/HyperOS/ColorOS 等系统拒绝绑定无外网本地热点
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             .setNetworkSpecifier(specifierBuilder.build())
             .build()
 
@@ -147,7 +180,13 @@ class WifiHotspotHelper(private val context: Context) {
             if (!finished) {
                 finished = true
                 disconnectHotspot()
-                onResult(mapOf("ok" to false, "error" to "连接热点超时，请确认发送端热点仍处于开启状态"))
+                onResult(
+                    mapOf(
+                        "ok" to false,
+                        "code" to "TIMEOUT",
+                        "error" to "连接 $ssid 超时，请确认发送端热点已开启或手动连上后点击「直接下载」",
+                    )
+                )
             }
         }
 
@@ -174,8 +213,21 @@ class WifiHotspotHelper(private val context: Context) {
                     finished = true
                     mainHandler.removeCallbacks(timeoutRunnable)
                     disconnectHotspot()
+                    // 部分新机型 LocalOnlyHotspot 默认使用 WPA3，WPA2 失败时自动回退尝试 WPA3 一次
+                    if (!useWpa3 && password.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        mainHandler.postDelayed({
+                            attemptConnect(ssid, password, useWpa3 = true, timeoutMs = 15000L, onResult = onResult)
+                        }, 250L)
+                        return
+                    }
                     mainHandler.post {
-                        onResult(mapOf("ok" to false, "error" to "无法连接到热点 $ssid，请检查密码或系统弹窗确认"))
+                        onResult(
+                            mapOf(
+                                "ok" to false,
+                                "code" to "UNAVAILABLE",
+                                "error" to "无法自动连接 $ssid，请确认热点已开启，或手动连上后点「直接下载」",
+                            )
+                        )
                     }
                 }
             }
@@ -193,9 +245,13 @@ class WifiHotspotHelper(private val context: Context) {
         }
 
         networkCallback = callback
-        mainHandler.postDelayed(timeoutRunnable, timeoutMs)
+        mainHandler.postDelayed(timeoutRunnable, timeoutMs + 1500L)
         try {
-            cm.requestNetwork(request, callback)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                cm.requestNetwork(request, callback, timeoutMs.toInt())
+            } else {
+                cm.requestNetwork(request, callback)
+            }
         } catch (e: SecurityException) {
             finished = true
             mainHandler.removeCallbacks(timeoutRunnable)

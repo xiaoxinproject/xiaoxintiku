@@ -12,6 +12,7 @@ import '../models/models.dart';
 import '../services/bluetooth_share.dart';
 import '../services/webdav_service.dart';
 import '../services/xxt_archive.dart';
+import '../services/home_widget_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mini_components.dart';
@@ -243,6 +244,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
 
+                GlassCard(
+                  palette: p,
+                  surfaceMode: s.settings.surfaceMode,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '微复习通知卡片',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                      ),
+                      MiniBtn(
+                        label: '发送一条',
+                        palette: p,
+                        onTap: () async {
+                          final ok = await HomeWidgetService.showMicroReviewNotification();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok ? '已发送到通知栏' : '请先允许通知权限或确保有单选题',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 // 数据卡片（1:1 复刻小程序 settings.wxml）
                 GlassCard(
                   palette: p,
@@ -389,7 +425,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           await s.updateSettings(s.settings.copyWith(webDav: next));
                           try {
                             await WebDavService.scheduleAutoSync(next);
-                          } catch (_) {}
+                          } catch (e) { debugPrint('[settings_screen] $e'); }
                         },
                       ),
                       if (s.settings.webDav.autoSync) ...[
@@ -405,7 +441,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 await s.updateSettings(s.settings.copyWith(webDav: next));
                                 try {
                                   await WebDavService.scheduleAutoSync(next);
-                                } catch (_) {}
+                                } catch (e) { debugPrint('[settings_screen] $e'); }
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
@@ -1247,7 +1283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (updateModal != null) {
         try {
           updateModal!(fn);
-        } catch (_) {}
+        } catch (e) { debugPrint('[settings_screen] $e'); }
       }
     }
 

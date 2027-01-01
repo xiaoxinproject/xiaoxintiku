@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../models/models.dart';
+import 'package:flutter/foundation.dart';
 
 /// PP-OCRv6 模型下载进度信息
 class OcrDownloadProgress {
@@ -113,7 +114,7 @@ class OcrService {
     }
     try {
       await _ppOcrChannel.invokeMethod('release');
-    } catch (_) {}
+    } catch (e) { debugPrint('[ocr_service] $e'); }
     return imported;
   }
 
@@ -159,7 +160,7 @@ class OcrService {
   Future<void> deletePpOcrModel() async {
     try {
       await _ppOcrChannel.invokeMethod('release');
-    } catch (_) {}
+    } catch (e) { debugPrint('[ocr_service] $e'); }
     final dir = await _modelDir();
     if (await dir.exists()) {
       await dir.delete(recursive: true);
@@ -241,7 +242,7 @@ class OcrService {
       }
       try {
         await _ppOcrChannel.invokeMethod('release');
-      } catch (_) {}
+      } catch (e) { debugPrint('[ocr_service] $e'); }
     } finally {
       client.close();
     }
@@ -312,7 +313,7 @@ class OcrService {
     } finally {
       try {
         await recognizer?.close();
-      } catch (_) {}
+      } catch (e) { debugPrint('[ocr_service] $e'); }
     }
   }
 

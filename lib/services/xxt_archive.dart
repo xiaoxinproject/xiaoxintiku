@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import '../models/models.dart';
+import 'package:flutter/foundation.dart';
 
 class XxtImportResult {
   final XxtManifest? manifest;
@@ -90,7 +91,7 @@ class XxtArchiveService {
                 packed[key] = bytes;
                 newRefs.add('images/$key');
                 continue;
-              } catch (_) {}
+              } catch (e) { debugPrint('[xxt_archive] $e'); }
             }
           }
           // 尝试读取本地文件路径
@@ -108,7 +109,7 @@ class XxtArchiveService {
               newRefs.add('images/$key');
               continue;
             }
-          } catch (_) {}
+          } catch (e) { debugPrint('[xxt_archive] $e'); }
           newRefs.add(src);
         }
         newQs.add(q.copyWith(images: newRefs));
@@ -310,7 +311,7 @@ class XxtArchiveService {
             sourceFormat: 'miniprogram-xxt',
           );
         }
-      } catch (_) {}
+      } catch (e) { debugPrint('[xxt_archive] $e'); }
     }
 
     // 兼容 xxtk-bundle / xxtk-bt 多题库包（同时支持小程序 type 字段与旧 format 字段）

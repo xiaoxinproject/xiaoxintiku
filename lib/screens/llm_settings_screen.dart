@@ -560,7 +560,9 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
           ),
         ],
       ),
-      body: Center(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(
@@ -819,6 +821,7 @@ class _LlmSettingsScreenState extends State<LlmSettingsScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

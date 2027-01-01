@@ -34,6 +34,28 @@ android {
         ndk {
             abiFilters "arm64-v8a"
         }
+        // 仅保留中/英语言资源，剔除第三方库附带的几十种无用语言包
+        resourceConfigurations += ["zh", "zh-rCN", "en"]
+    }
+
+    packaging {
+        jniLibs {
+            // 压缩 APK 内的 .so 原生库，显著减小安装包下载体积（不影响功能与画质）
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += [
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "kotlin-tooling-metadata.json",
+                "DebugProbesKt.bin",
+            ]
+        }
     }
 
     signingConfigs {

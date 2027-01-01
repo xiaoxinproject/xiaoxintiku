@@ -51,7 +51,9 @@ class _WrongScreenState extends State<WrongScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListView(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: ListView(
         padding: EdgeInsets.only(
           top: MediaQuery.of(context).padding.top,
           bottom: 110,
@@ -276,6 +278,7 @@ class _WrongScreenState extends State<WrongScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

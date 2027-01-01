@@ -313,7 +313,12 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
                 ],
               ),
             )
-          : ListView(
+          : EdgeFadeOverlay(
+              bgColor: p.bg,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
                 if (_error.isNotEmpty)
@@ -471,6 +476,9 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
                     child: const Text('暂未发现明显问题。'),
                   ),
               ],
+            ),
+                ),
+              ),
             ),
       bottomNavigationBar: _issues.isEmpty
           ? null

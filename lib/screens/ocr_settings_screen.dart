@@ -145,7 +145,9 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(title: const Text('本地 OCR 识别引擎')),
-      body: ListView(
+      body: EdgeFadeOverlay(
+        bgColor: p.bg,
+        child: ListView(
         padding: const EdgeInsets.only(bottom: 36),
         children: [
           PageHead(
@@ -237,6 +239,7 @@ class _OcrSettingsScreenState extends State<OcrSettingsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

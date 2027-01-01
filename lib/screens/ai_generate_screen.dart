@@ -1960,7 +1960,7 @@ class _AiGenerateScreenState extends State<AiGenerateScreen>
             attachedImageUris.add('data:$mime;base64,${base64Encode(bytes)}');
             attachedImageNames.add(img.name);
           }
-        } catch (_) {}
+        } catch (e) { debugPrint('[ai_generate_screen] $e'); }
       }
 
       if (_splitMultiBanks) {

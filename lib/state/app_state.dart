@@ -64,6 +64,76 @@ class AppState extends ChangeNotifier {
       wrongCount: activeWrongItems.length,
       bankCount: banks.length,
     );
+    _syncMicroReviewQueue();
+  }
+
+  void _syncMicroReviewQueue() {
+    final items = <Map<String, dynamic>>[];
+    final seen = <String>{};
+
+    // 优先推送 FSRS 错题/到期单选题
+    for (final w in activeWrongItems) {
+      if (items.length >= 30) break;
+      final bank = banks.where((b) => b.id == w.bankId).firstOrNull;
+      if (bank == null) continue;
+      final q = bank.questions.where((x) => x.id == w.questionId).firstOrNull;
+      if (q == null ||
+          q.type != QuestionType.singleChoice ||
+          q.options.length < 2 ||
+          q.answerIndices.isEmpty) {
+        continue;
+      }
+      final key = '${bank.id}::${q.id}';
+      if (!seen.add(key)) continue;
+      items.add({
+        'bankId': bank.id,
+        'bankTitle': bank.title,
+        'questionId': q.id,
+        'stem': q.stem,
+        'options': q.options.take(4).toList(),
+        'correctIndex': q.answerIndices.first.clamp(0, q.options.length - 1),
+      });
+    }
+
+    // 补齐其余题库中的单选题（最多 30 题）
+    for (final bank in banks) {
+      if (items.length >= 30) break;
+      for (final q in bank.questions) {
+        if (items.length >= 30) break;
+        if (q.type != QuestionType.singleChoice ||
+            q.options.length < 2 ||
+            q.answerIndices.isEmpty) {
+          continue;
+        }
+        final key = '${bank.id}::${q.id}';
+        if (!seen.add(key)) continue;
+        items.add({
+          'bankId': bank.id,
+          'bankTitle': bank.title,
+          'questionId': q.id,
+          'stem': q.stem,
+          'options': q.options.take(4).toList(),
+          'correctIndex': q.answerIndices.first.clamp(0, q.options.length - 1),
+        });
+      }
+    }
+
+    HomeWidgetService.syncMicroReview(items);
+  }
+
+  /// 启动时回放用户在桌面「微复习」小组件或通知栏卡片上的作答记录
+  Future<void> _drainWidgetPendingAnswers() async {
+    final pending = await HomeWidgetService.drainPendingAnswers();
+    if (pending.isEmpty) return;
+    for (final row in pending) {
+      final bankId = row['bankId'] as String?;
+      final qId = row['questionId'] as String?;
+      final ok = row['isCorrect'] as bool?;
+      if (bankId == null || bankId.isEmpty || qId == null || qId.isEmpty || ok == null) {
+        continue;
+      }
+      await recordAnswer(bankId: bankId, questionId: qId, isCorrect: ok);
+    }
   }
 
   List<QuestionBank> banks = [];
@@ -181,6 +251,7 @@ class AppState extends ChangeNotifier {
     }
 
     initialized = true;
+    await _drainWidgetPendingAnswers();
     _syncHomeWidget();
     notifyListeners();
   }

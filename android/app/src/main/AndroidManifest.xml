@@ -29,6 +29,7 @@
     <!-- 后台同步与文件读取 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 
@@ -75,6 +76,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/study_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".MicroReviewWidgetProvider"
+            android:exported="true"
+            android:label="小新题库 · 微复习">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.xiaoxintiku.flutter.MICRO_REVIEW_ANSWER" />
+                <action android:name="com.xiaoxintiku.flutter.MICRO_REVIEW_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/micro_review_widget_info" />
         </receiver>
         <meta-data
             android:name="flutterEmbedding"

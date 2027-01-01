@@ -74,7 +74,7 @@ class _QuizScreenState extends State<QuizScreen> {
   bool _revealAllCloze = false;
   late DateTime _startedAt;
   Timer? _timer;
-  int _elapsedSec = 0;
+  final ValueNotifier<int> _elapsedSec = ValueNotifier<int>(0);
   final FocusNode _kbFocus = FocusNode();
 
   @override
@@ -105,7 +105,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
     if (widget.mode != StudyMode.flashcard) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted && !_paused) setState(() => _elapsedSec++);
+        if (mounted && !_paused) _elapsedSec.value++;
       });
     }
   }
@@ -113,6 +113,7 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _elapsedSec.dispose();
     _kbFocus.dispose();
     _inputCtrl.dispose();
     super.dispose();
@@ -120,9 +121,9 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Question get _current => _queue[_index];
 
-  String get _formattedTimer {
-    final m = (_elapsedSec ~/ 60).toString().padLeft(2, '0');
-    final s = (_elapsedSec % 60).toString().padLeft(2, '0');
+  String _formatElapsed(int sec) {
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
     return '$m:$s';
   }
 
@@ -302,13 +303,16 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
             ),
           ),
-          Text(
-            _formattedTimer,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: p.textMuted,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          ValueListenableBuilder<int>(
+            valueListenable: _elapsedSec,
+            builder: (_, sec, __) => Text(
+              _formatElapsed(sec),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: p.textMuted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(width: 10),

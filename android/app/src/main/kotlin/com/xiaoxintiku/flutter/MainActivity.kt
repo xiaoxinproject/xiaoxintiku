@@ -133,6 +133,29 @@ class MainActivity : FlutterActivity() {
                         StudyWidgetProvider.updateAll(this)
                         result.success(true)
                     }
+                    "syncMicroReview" -> {
+                        val queueJson = call.argument<String>("queueJson") ?: "[]"
+                        MicroReviewWidgetProvider.syncQueue(this, queueJson)
+                        result.success(true)
+                    }
+                    "drainPendingAnswers" -> {
+                        result.success(MicroReviewWidgetProvider.drainPendingAnswers(this))
+                    }
+                    "showMicroReviewNotification" -> {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                requestPermissions(
+                                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                                    9011
+                                )
+                                result.success(false)
+                                return@setMethodCallHandler
+                            }
+                        }
+                        result.success(MicroReviewWidgetProvider.showNotification(this))
+                    }
                     else -> result.notImplemented()
                 }
             }

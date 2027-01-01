@@ -220,7 +220,7 @@ class _BtShareScreenState extends State<BtShareScreen>
   Future<void> _stopAdvertising() async {
     try {
       await _peripheralChannel.invokeMethod<bool>('stopAdvertising');
-    } catch (_) {}
+    } catch (e) { debugPrint('[bt_share_screen] $e'); }
     if (mounted) {
       setState(() => _advertising = false);
     }
@@ -388,7 +388,7 @@ class _BtShareScreenState extends State<BtShareScreen>
         int mtu = 23;
         try {
           mtu = await dev.requestMtu(512);
-        } catch (_) {}
+        } catch (e) { debugPrint('[bt_share_screen] $e'); }
         final chunkSize = (mtu - 3).clamp(20, 240);
         if (mounted) {
           setState(() {
@@ -438,7 +438,7 @@ class _BtShareScreenState extends State<BtShareScreen>
     } finally {
       try {
         await dev.disconnect();
-      } catch (_) {}
+      } catch (e) { debugPrint('[bt_share_screen] $e'); }
       if (mounted) setState(() => _sending = false);
     }
 
