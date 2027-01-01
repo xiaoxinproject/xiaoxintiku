@@ -49,7 +49,6 @@ class _QuizScreenState extends State<QuizScreen> {
   late List<Question> _queue;
   final Map<String, int> _requeueCounts = {};
   final Map<String, List<_ShuffledOption>> _shuffledCache = {};
-  final Map<String, List<ScratchStroke>> _strokeMemory = {};
   final List<Question> _wrongQuestions = [];
   final Set<String> _viewedIds = {};
   final Map<int, bool> _answeredResultByIndex = {};
@@ -265,13 +264,6 @@ class _QuizScreenState extends State<QuizScreen> {
                       ),
                     ),
                   ),
-                ),
-              if (_showScratchpad)
-                ScratchpadOverlay(
-                  strokes: _strokeMemory.putIfAbsent(q.id, () => []),
-                  palette: p,
-                  onChanged: () {},
-                  onClose: () => setState(() => _showScratchpad = false),
                 ),
             ],
           ),
